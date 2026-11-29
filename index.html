@@ -111,6 +111,18 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .mprev em{font-style:normal;font-size:12px;font-weight:700;padding:0 6px;border-radius:6px;background:var(--soft);white-space:nowrap}
 .mprev em.nw{background:var(--red);color:#fff}
 .mprev small{color:var(--mute)}
+.wres:empty{display:none}
+.wres{display:grid;gap:4px;max-height:240px;overflow-y:auto;margin-top:4px}
+.wres button{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);text-align:left}
+.wres button:hover{border-color:var(--ink)}
+.wres .cover{width:30px;height:42px;padding:2px;border-radius:4px;flex:none}.wres .cover span{font-size:8px}
+.wres .wt{flex:1;display:grid;line-height:1.3}.wres .wt b{font-size:15px}.wres .wt small{font-size:12px;color:var(--mute)}
+.wruns{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px}
+.wruns span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.wruns i{width:9px;height:9px;border-radius:2px}
+.wres .wt{gap:2px}
+.wres .add{flex:none;font-size:13px;font-weight:700;color:var(--red);white-space:nowrap}
+.wres .none{font-size:14px;color:var(--mute);padding:4px 2px}
 .seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;width:max-content}
 .seg button{min-height:44px;min-width:84px;border:0;background:var(--card);font-weight:700}
 .seg button.on{background:var(--ink);color:var(--bg)}
@@ -269,6 +281,9 @@ body.hasbar .toast{bottom:170px}
   <div class="f"><span class="lbl">もう読んだ？</span>
     <div class="seg" id="mRead"><button type="button" data-rd="read">既読</button><button type="button" data-rd="unread" class="on">未読</button></div>
     <p class="hint">貼り付けた作品にまとめて付きます。行の中に「既読」「未読」と書けば、その行だけ変えられます。</p></div>
+  <div class="f"><label for="mWQ">登録済みの作品を検索（押すと下の欄に作品名が入ります）</label>
+    <input id="mWQ" type="search" placeholder="作品名・作者・よみがなで検索" autocomplete="off">
+    <div class="wres" id="mWRes"></div></div>
   <div class="f"><label for="mTxt">1行に1作品ずつ貼り付け</label>
     <textarea id="mTxt" style="font-family:inherit;font-size:16px" placeholder="CRAYMORE 全27巻
 鬼滅の刃 全23巻中20巻
@@ -664,10 +679,11 @@ function parseLines(txt){
   for(let line of txt.split(/\r?\n/)){
     line=line.normalize('NFKC').replace(/\s+/g,' ').trim();if(!line)continue;
     let status='',latest=0,vols=[],full=false,rf='';
-    if(/未読/.test(line)){rf='unread';line=line.replace(/未読/g,' ')}
-    if(/既読|読了/.test(line)){rf='read';line=line.replace(/既読|読了/g,' ')}
-    if(/完結/.test(line)){status='完結';line=line.replace(/完結(済み?)?/g,' ')}
-    if(/連載中?/.test(line)){status=status||'連載中';line=line.replace(/連載中?/g,' ')}
+    const TK=w=>new RegExp('(^|\\s)(?:'+w+')(?=\\s|$)','g');
+    if(TK('未読').test(line)){rf='unread';line=line.replace(TK('未読'),' ')}
+    if(TK('既読|読了').test(line)){rf='read';line=line.replace(TK('既読|読了'),' ')}
+    if(TK('完結済み?|完結').test(line)){status='完結';line=line.replace(TK('完結済み?|完結'),' ')}
+    if(TK('連載中').test(line)){status=status||'連載中';line=line.replace(TK('連載中'),' ')}
     line=line.replace(/(全|既刊)\s*(\d+)\s*巻?\s*中\s*(\d+)\s*巻?(?:\s*[-~〜～ー－―]\s*(\d+)\s*巻?)?/,(m,w,n,a,z)=>{
       latest=+n;if(w==='全'&&!status)status='完結';const lo=z?+a:1,hi=z?+z:+a;for(let v=Math.min(lo,hi);v<=Math.max(lo,hi)&&v<2000;v++)vols.push(v);return' '});
     line=line.replace(/(全|既刊)\s*(\d+)\s*巻?/,(m,w,n)=>{latest=+n;if(w==='全'){full=true;if(!status)status='完結'}return' '}).trim();
@@ -687,8 +703,27 @@ function mPreview(){
   $('#mGo').disabled=!list.length;
   $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'':'nw'}">${e.ex?'追加':'新規'}</em><b>${esc(e.title)}</b><small>${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
 }
-$('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
+$('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mWQ').value='';drawWRes();mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
 $('#mTxt').addEventListener('input',mPreview);
+// まとめて登録：登録済み作品の検索
+function drawWRes(){
+  const q=norm($('#mWQ').value);if(!q){$('#mWRes').innerHTML='';return}
+  const hit=books.filter(b=>[b.title,b.yomi,b.author].some(x=>norm(x).includes(q))).sort((a,b)=>coll.compare(key(a),key(b)));
+  if(!hit.length){$('#mWRes').innerHTML='<div class="none">見つかりません。新しい作品なら、そのまま下の欄に書いてください</div>';return}
+  $('#mWRes').innerHTML=hit.slice(0,20).map(b=>{const i=info(b),last=runs(b).at(-1);
+    const rs=runs(b);
+    return `<button type="button" data-wt="${esc(b.id)}">${coverHTML(b)}<span class="wt"><b>${esc(b.title)}</b>
+      <small>${stBadge(b)} ${i.s.size?`<b style="font-size:13px;color:var(--ink)">${i.s.size}冊</b>登録済み`:'まだ1冊も登録していない'}${b.author?'・'+esc(b.author):''}</small>
+      ${rs.length?`<span class="wruns">${rs.map(r=>`<span><i style="background:${col(r.app)}"></i>${r.from===r.to?r.from:r.from+'〜'+r.to}巻 ${esc(r.app||'アプリ未設定')}</span>`).join('')}</span>`:''}
+      <small>${i.un.length?`未読${i.un.length}冊`:i.s.size?'全部読んだ':''}${i.gaps.length?`${i.un.length||i.s.size?'・':''}<span style="color:var(--red)">抜け ${esc(ranges(new Set(i.gaps)))}巻</span>`:''}${i.nw?`・<span style="color:var(--red)">新刊${i.nw}冊未購入</span>`:''}</small>
+      </span><span class="add">＋入れる</span></button>`}).join('')+(hit.length>20?`<div class="none">ほか${hit.length-20}作品。もう少し絞り込んでください</div>`:'');
+}
+$('#mWQ').addEventListener('input',drawWRes);
+$('#mWRes').onclick=e=>{const btn=e.target.closest('[data-wt]');if(!btn)return;const b=books.find(x=>x.id===btn.dataset.wt);if(!b)return;
+  const{max}=info(b),t=$('#mTxt'),v=t.value.replace(/\s+$/,'');
+  t.value=(v?v+'\n':'')+b.title+' '+(max+1);t.focus();
+  const end=t.value.length;t.setSelectionRange(end-String(max+1).length,end);mPreview();
+  toast(`「${b.title}」を入れました。巻数を確認してください`)};
 $('#mRead').onclick=e=>{const t=e.target.closest('[data-rd]');if(!t)return;for(const x of $('#mRead').children)x.classList.toggle('on',x===t);mPreview()};
 $('#mClose').onclick=()=>$('#ovM').classList.remove('on');
 $('#ovM').onclick=e=>{if(e.target.id==='ovM')$('#ovM').classList.remove('on')};
