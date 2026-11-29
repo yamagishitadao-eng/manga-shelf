@@ -81,6 +81,22 @@ main{max-width:1100px;margin:auto;padding:12px max(5vw,16px) 80px}
 .rcard .nx{display:flex;align-items:center;gap:6px;font-size:15px;margin-top:6px;flex-wrap:wrap}
 .rcard .nx i{width:12px;height:12px;border-radius:3px;flex:none}
 .rcard.spin{opacity:.55}
+.tabs{overflow-x:auto;scrollbar-width:none}.tabs button{flex:none}
+@media(max-width:600px){.tl2{display:none}.tabs{gap:4px}.tabs button{padding:6px 11px;font-size:15px}.tabs b{margin-left:2px;padding:0 5px}}
+.news:empty{display:none}
+.news{max-width:1100px;margin:12px auto 0;padding:0 max(5vw,16px)}
+.nbox{border:2px solid var(--red);border-radius:14px;background:var(--card);padding:12px 14px;display:grid;gap:8px}
+.nbox h3{margin:0;font:400 18px "Dela Gothic One",sans-serif;color:var(--red);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.nbox h3 button{font:700 13px "Zen Kaku Gothic New",sans-serif;color:var(--mute);background:none;border:0;min-height:36px}
+.nrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+.nrow .cover{width:34px;height:48px;padding:2px;border-radius:4px;flex:none}.nrow .cover span{font-size:9px}
+.nrow .nt{flex:1 1 160px;display:grid;line-height:1.35}.nrow .nt b{font-size:15px}.nrow .nt small{font-size:13px;color:var(--mute)}
+.nrow .nb{display:flex;gap:6px;flex-wrap:wrap}
+.nrow .nb button{min-height:38px;padding:4px 12px;border-radius:8px;border:1.5px solid var(--ink);background:var(--card);font-weight:700;font-size:13px;white-space:nowrap}
+.nrow .nb button.p{background:var(--red);border-color:var(--red);color:#fff}
+.dd{display:inline-block;font-weight:700;font-size:12px;padding:0 8px;border-radius:99px;background:var(--soft);color:var(--ink);white-space:nowrap}
+.dd.hot{background:var(--red);color:#fff}
+.tag.rel{background:var(--soft);color:var(--ink)}
 .tsel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 10px}
 .tsel select{flex:1 1 200px}
 h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
@@ -215,7 +231,7 @@ body.hasbar .toast{bottom:170px}
 </div></header>
 
 <div class="bar">
-  <div class="tabs" id="tabs"><button data-v="shelf" class="on">本棚</button><button data-v="unread">未読リスト<b id="unN">0</b></button><button data-v="tier">ティア表</button></div>
+  <div class="tabs" id="tabs"><button data-v="shelf" class="on">本棚</button><button data-v="unread">未読<span class="tl2">リスト</span><b id="unN">0</b></button><button data-v="tier">ティア表</button><button data-v="news">新刊<b id="nwN" hidden>0</b></button></div>
   <div class="bwrap">
     <input type="search" id="q" placeholder="タイトル・作者・アプリで検索" aria-label="検索">
     <select id="fApp" aria-label="アプリで絞り込み"></select>
@@ -232,6 +248,7 @@ body.hasbar .toast{bottom:170px}
   <div class="idx" id="idx"></div>
 </div>
 
+<div class="news" id="news"></div>
 <main id="list"></main>
 
 <div class="ov" id="ov"><form class="panel" id="form" autocomplete="off">
@@ -255,6 +272,11 @@ body.hasbar .toast{bottom:170px}
   <div class="row2">
     <div class="f"><span class="lbl">評価</span><div class="rate" id="iRate"></div></div>
     <div class="f"><label for="iLatest">既刊（最新巻）</label><input id="iLatest" type="number" min="0" inputmode="numeric" placeholder="例: 14"></div>
+  </div>
+  <div class="f"><span class="lbl">次の巻の発売日（新刊お知らせ）</span>
+    <div class="rdw"><input id="iNextVol" type="number" min="1" inputmode="numeric" aria-label="何巻"><span>巻が</span><input id="iNextDate" type="date" aria-label="発売日" style="width:auto;flex:1 1 150px"><span>に発売</span></div>
+    <p class="hint">発売日が来ると、アプリを開いたときにお知らせが出ます。</p>
+    <button type="button" class="btn ghost" id="icsBtn" hidden>iPhoneのカレンダーにも登録する</button>
   </div>
   <div class="f"><span class="lbl">ティア</span><div class="tpick" id="iTier"></div></div>
   <div class="f"><span class="lbl">どこまで読んだ</span>
@@ -387,7 +409,7 @@ function card(b){
     <div class="stars" aria-label="評価${b.rating||0}">${stars(b.rating||0)}${tierBadge(b)}</div>
     ${shelf}
     <div class="line">所持 <b>${s.size}</b>冊${s.size?`（${esc(ranges(s))}巻）`:''}${b.latest?` / 既刊${+b.latest}巻`:''}
-     ${nw?`<span class="tag new">新刊${nw}冊</span>`:''}${gaps.length?`<span class="tag gap">抜け ${esc(ranges(new Set(gaps)))}巻</span>`:''}${b.status==='完結'&&!nw&&!gaps.length&&s.size?'<span class="tag done">コンプ</span>':''}</div>
+     ${nw?`<span class="tag new">新刊${nw}冊</span>`:''}${gaps.length?`<span class="tag gap">抜け ${esc(ranges(new Set(gaps)))}巻</span>`:''}${b.status==='完結'&&!nw&&!gaps.length&&s.size?'<span class="tag done">コンプ</span>':''}${relOK(b)?`<span class="tag rel">${esc(fmtD(b.nextDate))} ${nextVolOf(b)}巻発売</span>`:''}</div>
     ${s.size?`<div class="line">読んだ：${rd?`<b>${Math.min(rd,max)}</b>巻まで`:pg?'':'まだ'}${pg&&rv?` <span class="bm">${rv}巻 ${pg}ページ</span>`:''}${un.length?`<span class="tag unr">未読${un.length}冊</span>`:'<span class="tag done">全部読んだ</span>'}</div>`:''}
     ${chips}
     ${b.memo?`<div class="meta">${esc(b.memo)}</div>`:''}
@@ -395,6 +417,58 @@ function card(b){
 }
 
 let view='shelf',lastUnread=[];
+// ===== 新刊お知らせ =====
+const pad=n=>String(n).padStart(2,'0');
+const todayS=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const relOK=b=>typeof b.nextDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(b.nextDate);
+const daysTo=ds=>{const[y,m,d]=ds.split('-').map(Number),t=new Date(),a=Date.UTC(y,m-1,d),c=Date.UTC(t.getFullYear(),t.getMonth(),t.getDate());return Math.round((a-c)/864e5)};
+const fmtD=ds=>{const[y,m,d]=ds.split('-').map(Number);const w='日月火水木金土'[new Date(y,m-1,d).getDay()];return`${m}/${d}（${w}）`};
+const nextVolOf=b=>+b.nextVol||Math.max(+b.latest||0,info(b).max)+1;
+const ddTxt=n=>n<0?`${-n}日前に発売`:n===0?'今日発売':n===1?'明日発売':`あと${n}日`;
+const lastApp=b=>runs(b).at(-1)?.app||'';
+function relBought(id){const b=books.find(x=>x.id===id);if(!b)return;const prev=before(),v=nextVolOf(b),app=lastApp(b);
+  b.purchases=b.purchases||[];const p=b.purchases.find(p=>+p.to===v-1&&p.app===app);if(p)p.to=v;else b.purchases.push({app,from:v,to:v});
+  b.latest=Math.max(+b.latest||0,v);delete b.nextDate;delete b.nextVol;b.updated=Date.now();
+  commit(prev,`「${b.title}」${v}巻を${app?app+'で':''}買いました`)}
+function relDismiss(id){const b=books.find(x=>x.id===id);if(!b)return;const prev=before(),v=nextVolOf(b);
+  b.latest=Math.max(+b.latest||0,v);delete b.nextDate;delete b.nextVol;b.updated=Date.now();
+  commit(prev,`「${b.title}」の既刊を${v}巻にしました（新刊未購入として残ります）`)}
+function relRow(b,full){const n=daysTo(b.nextDate),v=nextVolOf(b),app=lastApp(b);
+  return `<div class="nrow">${coverHTML(b)}<span class="nt"><b>${esc(b.title)} ${v}巻</b><small><span class="dd${n<=0?' hot':''}">${ddTxt(n)}</span> ${esc(fmtD(b.nextDate))}${app?'・前の巻は'+esc(app):''}</small></span>
+   <span class="nb">${n<=0?`<button class="p" data-rb="${esc(b.id)}">買った</button><button data-rd="${esc(b.id)}">あとで買う</button>`:''}${full&&!blocked()?`<button data-ics="${esc(b.id)}">カレンダー</button>`:''}${full?`<button data-re="${esc(b.id)}">編集</button>`:''}</span></div>`}
+function renderNews(){
+  if(view==='news'){$('#news').innerHTML='';return}
+  const rel=books.filter(b=>relOK(b)&&daysTo(b.nextDate)<=0).sort((a,b)=>a.nextDate.localeCompare(b.nextDate));
+  const soon=books.filter(b=>relOK(b)&&daysTo(b.nextDate)>0&&daysTo(b.nextDate)<=3).sort((a,b)=>a.nextDate.localeCompare(b.nextDate));
+  const key='news-hide-'+todayS();let hid=false;try{hid=sessionStorage.getItem(key)==='1'}catch(e){}
+  if((!rel.length&&!soon.length)||(hid&&!rel.length)){$('#news').innerHTML='';return}
+  $('#news').innerHTML=`<div class="nbox"><h3>新刊のお知らせ${rel.length?'':'<button data-nh>閉じる</button>'}</h3>${rel.map(b=>relRow(b,false)).join('')}${soon.map(b=>relRow(b,false)).join('')}</div>`;
+}
+function renderNewsTab(list){
+  const up=list.filter(relOK).sort((a,b)=>a.nextDate.localeCompare(b.nextDate));
+  const notBought=list.filter(b=>!relOK(b)&&info(b).nw>0).sort((a,b)=>coll.compare(key(a),key(b)));
+  if(!up.length&&!notBought.length){$('#list').innerHTML='<div class="empty"><b>新刊の予定はまだありません</b>作品の編集画面で「次の巻の発売日」を入れると、ここに並びます</div>';return}
+  $('#list').innerHTML=(up.length?`<h3 class="uh">発売日が決まっている <small>${up.length}作品</small></h3><div class="nbox" style="border-color:var(--line)">${up.map(b=>relRow(b,true)).join('')}</div>`:'')+
+   (notBought.length?`<h3 class="uh">発売済み・まだ買っていない <small>${notBought.length}作品</small></h3><div class="nbox" style="border-color:var(--line)">${notBought.map(b=>{const i=info(b),app=lastApp(b);
+     return `<div class="nrow">${coverHTML(b)}<span class="nt"><b>${esc(b.title)}</b><small>${i.max+1===+b.latest?i.max+1:(i.max+1)+'〜'+(+b.latest)}巻が未購入${app?'・前の巻は'+esc(app):''}</small></span><span class="nb"><button class="p" data-p1="${esc(b.id)}">${i.max+1}巻を買った</button></span></div>`}).join('')}</div>`:'');
+}
+function icsFor(b){
+  const v=nextVolOf(b),d=b.nextDate.replace(/-/g,''),[y,m,dd]=b.nextDate.split('-').map(Number),e=new Date(Date.UTC(y,m-1,dd+1)),end=`${e.getUTCFullYear()}${pad(e.getUTCMonth()+1)}${pad(e.getUTCDate())}`;
+  const t=s=>String(s).replace(/[\\;,]/g,c=>'\\'+c).replace(/\n/g,' ');
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//manga-shelf//JA','BEGIN:VEVENT',`UID:${b.id}-${v}@manga-shelf`,`DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').slice(0,15)}Z`,
+    `DTSTART;VALUE=DATE:${d}`,`DTEND;VALUE=DATE:${end}`,`SUMMARY:${t(b.title+' '+v+'巻 発売日')}`,`DESCRIPTION:${t((lastApp(b)?'前の巻は'+lastApp(b)+'で購入':'まんが本棚'))}`,
+    'BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${t(b.title+' '+v+'巻が発売')}`,'TRIGGER:PT9H','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+}
+function saveIcs(b){if(!relOK(b)){toast('先に発売日を入れて保存してください');return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([icsFor(b)],{type:'text/calendar'}));a.download=`${b.title}-${nextVolOf(b)}.ics`;document.body.append(a);a.click();a.remove();toast('カレンダーの登録画面を開きます')}catch(e){toast('この画面ではカレンダーに登録できません')}}
+function newsClick(e){
+  const t=e.target.closest('[data-rb],[data-rd],[data-ics],[data-re],[data-p1],[data-nh]');if(!t)return false;
+  if(t.dataset.rb)relBought(t.dataset.rb);else if(t.dataset.rd)relDismiss(t.dataset.rd);else if(t.dataset.ics)saveIcs(books.find(x=>x.id===t.dataset.ics));
+  else if(t.dataset.re)openEd(t.dataset.re);else if(t.dataset.p1)plusOne(t.dataset.p1);
+  else if(t.dataset.nh!==undefined){try{sessionStorage.setItem('news-hide-'+todayS(),'1')}catch(err){}renderNews()}
+  return true;
+}
+$('#news').onclick=newsClick;
 const isReading=b=>!!b.reading&&info(b).un.length>0;
 for(const b of books)if(b.reading===undefined&&+b.page>0)b.reading=+b.updated||Date.now();
 // ===== ランダムで1冊 =====
@@ -524,6 +598,8 @@ function render(){
   const byKana=(a,b)=>coll.compare(key(a),key(b));
   list.sort(so==='rate'?(a,b)=>(b.rating||0)-(a.rating||0)||byKana(a,b):so==='upd'?(a,b)=>(b.updated||0)-(a.updated||0):byKana);
   document.body.classList.remove('hasbar');
+  renderNews();{const n=books.filter(b=>(relOK(b)&&daysTo(b.nextDate)<=0)||(!relOK(b)&&info(b).nw>0)).length;$('#nwN').textContent=n;$('#nwN').hidden=!n}
+  if(view==='news'){$('#idx').style.display='none';renderNewsTab(list);return}
   if(view==='tier'){$('#idx').style.display='none';renderTier(list);return}
   if(view==='unread'){
     $('#idx').style.display='none';
@@ -575,7 +651,7 @@ function openEd(id){
   editing=id?books.find(b=>b.id===id):null;const b=editing||{};
   $('#fT').textContent=editing?'作品を編集':'作品を追加';
   $('#iTitle').value=b.title||'';$('#iYomi').value=b.yomi||'';$('#iAuthor').value=b.author||'';
-  $('#iStatus').value=b.status||'連載中';$('#iLatest').value=b.latest||'';$('#iRead').value=b.read||'';$('#iPage').value=b.page||'';$('#iMemo').value=b.memo||'';
+  $('#iStatus').value=b.status||'連載中';$('#iLatest').value=b.latest||'';$('#iNextDate').value=relOK(b)?b.nextDate:'';$('#iNextVol').value=b.nextVol||'';$('#iNextVol').placeholder=editing?nextVolOf(b):'';$('#icsBtn').hidden=blocked()||!editing||!relOK(b);$('#iRead').value=b.read||'';$('#iPage').value=b.page||'';$('#iMemo').value=b.memo||'';
   edTier=b.tier||'';$('#iTier').innerHTML=pickHTML(edTier);
   rate=b.rating||0;tmp=(b.purchases||[]).map(p=>({...p}));if(!tmp.length)tmp=[{app:'',from:1,to:''}];
   cover=okCover(b.cover)?b.cover:'';drawCover();drawCands([]);seq++;
@@ -637,6 +713,7 @@ $('#dup').onclick=e=>{if(e.target.id==='dupOpen'){const d=findDup($('#iTitle').v
 $('#iTitle').addEventListener('input',showDup);
 $('#iTitle').oninput=e=>{const t=e.target.value;if(/^[ぁ-ヿー\s・ー]+$/.test(t)&&!editing)$('#iYomi').value=hira(t);if(!cover)drawCover()};
 $('#cancel').onclick=closeEd;
+$('#icsBtn').onclick=()=>{if(editing)saveIcs(editing)};
 $('#iTier').onclick=e=>{const p=e.target.closest('[data-pt]');if(!p)return;edTier=p.dataset.pt;$('#iTier').innerHTML=pickHTML(edTier)};
 $('#readAll').onclick=()=>{const m=Math.max(0,...tmp.map(p=>Math.max(+p.to||0,+p.from||0)));$('#iRead').value=m||'';$('#iPage').value=''};
 $('#ov').onclick=e=>{if(e.target.id==='ov')closeEd()};
@@ -644,7 +721,7 @@ $('#form').onsubmit=e=>{
   e.preventDefault();const prev=before();
   const pur=tmp.filter(p=>+p.from>0).map(p=>({app:(p.app||'').trim(),from:+p.from,to:Math.max(+p.to||+p.from,+p.from)}));
   const d={title:$('#iTitle').value.trim(),yomi:$('#iYomi').value.trim(),author:$('#iAuthor').value.trim(),status:$('#iStatus').value,
-    latest:+$('#iLatest').value||'',read:+$('#iRead').value||0,page:+$('#iRead').value?(+$('#iPage').value||''):'',memo:$('#iMemo').value.trim(),rating:rate,cover,purchases:pur,updated:Date.now(),tier:edTier};
+    latest:+$('#iLatest').value||'',nextDate:$('#iNextDate').value||'',nextVol:$('#iNextDate').value?(+$('#iNextVol').value||''):'',read:+$('#iRead').value||0,page:+$('#iRead').value?(+$('#iPage').value||''):'',memo:$('#iMemo').value.trim(),rating:rate,cover,purchases:pur,updated:Date.now(),tier:edTier};
   if(!d.title)return;
   if(showDup()){$('#iTitle').focus();return}
   if((editing?editing.tier||'':'')!==edTier)d.tierOrder=Math.max(0,...books.map(x=>x.tierOrder||0))+1;
@@ -662,7 +739,7 @@ $('#list').addEventListener('change',e=>{const id=e.target.dataset.pg;if(!id)ret
   if(p>0){b.read=nx;b.page=p;b.reading=Date.now()}else{b.read=rd;b.page=''}b.updated=Date.now();
   commit(prev,p>0?`「${b.title}」${nx}巻 ${p}ページにしおり`:'しおりを外しました')});
 $('#list').addEventListener('input',e=>{if(e.target.id==='tAuthor'){tFilter=e.target.value;tSel=null;render()}});
-$('#list').onclick=e=>{if(tierClick(e))return;if(e.target.id==='rnd'){pickRandom();return}
+$('#list').onclick=e=>{if(tierClick(e))return;if(newsClick(e))return;if(e.target.id==='rnd'){pickRandom();return}
   const pn=e.target.closest('[data-pin]');if(pn){const b=books.find(x=>x.id===pn.dataset.pin);if(b){if(isReading(b))delete b.reading;else b.reading=Date.now();save();render();toast(isReading(b)?`「${b.title}」を一番上に固定しました`:`「${b.title}」の固定を外しました`)}return}if(e.target.closest('.pg'))return;const r1=e.target.closest('[data-r1],[data-ra]');if(r1){markRead(r1.dataset.r1||r1.dataset.ra,!!r1.dataset.ra);return}const u=e.target.closest('.urow');if(u){openEd(u.dataset.id);return}const p=e.target.closest('[data-plus]');if(p){e.stopPropagation();plusOne(p.dataset.plus);return}const c=e.target.closest('.card');if(c)openEd(c.dataset.id)};
 $('#list').onkeydown=e=>{if(e.key==='Enter'&&(e.target.classList.contains('card')||e.target.classList.contains('urow')))openEd(e.target.dataset.id)};
 $('#idx').onclick=e=>{const g=e.target.dataset.g;if(g)document.getElementById('g-'+g)?.scrollIntoView({behavior:'smooth'})};
@@ -761,7 +838,7 @@ $('#bLoad').onclick=()=>{
   try{let d=JSON.parse($('#bTxt').value);if(d&&Array.isArray(d.tiers)&&d.tiers.length){tiers=d.tiers.filter(t=>t&&t.id).map(t=>({id:String(t.id),label:String(t.label||'?').slice(0,12),color:TPAL.includes(t.color)?t.color:TPAL[7]}));saveTiers()}
     if(d&&Array.isArray(d.books))d=d.books;if(!Array.isArray(d))throw 0;const prev=before();
     books=d.filter(b=>b&&b.title).map((b,i)=>({id:String(b.id||'m'+i+Date.now()),title:String(b.title),yomi:String(b.yomi||''),author:String(b.author||''),status:b.status==='完結'?'完結':'連載中',
-      latest:+b.latest||'',read:+b.read||0,page:+b.page||'',rating:Math.min(5,Math.max(0,+b.rating||0)),memo:String(b.memo||''),cover:okCover(b.cover)?b.cover:'',updated:+b.updated||Date.now(),tier:String(b.tier||''),tierOrder:+b.tierOrder||0,reading:+b.reading||0,
+      latest:+b.latest||'',read:+b.read||0,page:+b.page||'',rating:Math.min(5,Math.max(0,+b.rating||0)),memo:String(b.memo||''),cover:okCover(b.cover)?b.cover:'',updated:+b.updated||Date.now(),tier:String(b.tier||''),tierOrder:+b.tierOrder||0,reading:+b.reading||0,nextDate:/^\d{4}-\d{2}-\d{2}$/.test(b.nextDate||'')?b.nextDate:'',nextVol:+b.nextVol||'',
       purchases:(Array.isArray(b.purchases)?b.purchases:[]).map(p=>({app:String(p.app||''),from:+p.from||1,to:+p.to||+p.from||1}))}));
     $('#ovB').classList.remove('on');commit(prev,`${books.length}作品を読み込みました`)}
   catch(e){toast('読み込めませんでした。内容を確認してください')}
