@@ -81,6 +81,11 @@ main{max-width:1100px;margin:auto;padding:12px max(5vw,16px) 80px}
 .rcard .nx{display:flex;align-items:center;gap:6px;font-size:15px;margin-top:6px;flex-wrap:wrap}
 .rcard .nx i{width:12px;height:12px;border-radius:3px;flex:none}
 .rcard.spin{opacity:.55}
+.apgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.apgrid button{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-weight:700;font-size:14px;text-align:left}
+.apgrid button i{width:12px;height:12px;border-radius:3px;flex:none}
+.apgrid button.last{border-color:var(--ink);border-width:2px}
+.apgrid button small{display:block;font-size:11px;font-weight:400;color:var(--mute)}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs button{flex:none}
 @media(max-width:600px){.tl2{display:none}.tabs{gap:4px}.tabs button{padding:6px 11px;font-size:15px}.tabs b{margin-left:2px;padding:0 5px}}
 .news:empty{display:none}
@@ -334,6 +339,14 @@ body.hasbar .toast{bottom:170px}
 </div></div>
 
 <datalist id="apps"></datalist><datalist id="authorsDL"></datalist>
+<div class="ov" id="ovBuy"><div class="panel">
+  <h2 id="byT"></h2>
+  <p class="hint" style="margin:-6px 0 10px">どこで買いましたか？</p>
+  <div class="apgrid" id="byApps"></div>
+  <div class="f" style="margin-top:12px"><label for="byOther">一覧にないときは入力</label>
+    <div style="display:flex;gap:6px"><input id="byOther" list="apps" placeholder="サイト・アプリ名" style="flex:1"><button type="button" class="btn" id="byOk">決定</button></div></div>
+  <div class="acts"><span class="sp"></span><button type="button" class="btn ghost" id="byClose">やめる</button></div>
+</div></div>
 <div class="ov" id="ovR"><div class="panel rpanel">
   <p class="hint" style="margin:0 0 6px">今日読むのは…</p>
   <div class="rcard" id="rCard"></div>
@@ -426,10 +439,22 @@ const fmtD=ds=>{const[y,m,d]=ds.split('-').map(Number);const w='日月火水木�
 const nextVolOf=b=>+b.nextVol||Math.max(+b.latest||0,info(b).max)+1;
 const ddTxt=n=>n<0?`${-n}日前に発売`:n===0?'今日発売':n===1?'明日発売':`あと${n}日`;
 const lastApp=b=>runs(b).at(-1)?.app||'';
-function relBought(id){const b=books.find(x=>x.id===id);if(!b)return;const prev=before(),v=nextVolOf(b),app=lastApp(b);
-  b.purchases=b.purchases||[];const p=b.purchases.find(p=>+p.to===v-1&&p.app===app);if(p)p.to=v;else b.purchases.push({app,from:v,to:v});
-  b.latest=Math.max(+b.latest||0,v);delete b.nextDate;delete b.nextVol;b.updated=Date.now();
-  commit(prev,`「${b.title}」${v}巻を${app?app+'で':''}買いました`)}
+let byCb=null;
+function askBuy(b,v,cb){byCb=cb;const last=lastApp(b),apps=[...new Set([last,...allApps()].filter(Boolean))];
+  $('#byT').textContent=`「${b.title}」${v}巻`;
+  $('#byApps').innerHTML=apps.map(a=>`<button type="button" data-ba="${esc(a)}" class="${a===last?'last':''}"><i style="background:${col(a)}"></i><span>${esc(a)}${a===last?'<small>前の巻と同じ</small>':''}</span></button>`).join('');
+  $('#byOther').value='';$('#toast').classList.remove('on');$('#ovBuy').classList.add('on')}
+const byDone=a=>{a=(a||'').trim();if(!a)return;$('#ovBuy').classList.remove('on');const f=byCb;byCb=null;if(f)f(a)};
+$('#byApps').onclick=e=>{const t=e.target.closest('[data-ba]');if(t)byDone(t.dataset.ba)};
+$('#byOk').onclick=()=>byDone($('#byOther').value);
+$('#byOther').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();byDone($('#byOther').value)}});
+$('#byClose').onclick=()=>{byCb=null;$('#ovBuy').classList.remove('on')};
+$('#ovBuy').onclick=e=>{if(e.target.id==='ovBuy'){byCb=null;$('#ovBuy').classList.remove('on')}};
+function addVol(b,v,app){b.purchases=b.purchases||[];const p=b.purchases.find(p=>+p.to===v-1&&p.app===app);if(p)p.to=v;else b.purchases.push({app,from:v,to:v});b.latest=Math.max(+b.latest||0,v);b.updated=Date.now()}
+function buyNext(id){const b=books.find(x=>x.id===id);if(!b)return;const v=info(b).max+1;
+  askBuy(b,v,app=>{const prev=before();addVol(b,v,app);commit(prev,`「${b.title}」${v}巻を${app}で買いました`)})}
+function relBought(id){const b=books.find(x=>x.id===id);if(!b)return;const v=nextVolOf(b);
+  askBuy(b,v,app=>{const prev=before();addVol(b,v,app);delete b.nextDate;delete b.nextVol;commit(prev,`「${b.title}」${v}巻を${app}で買いました`)})}
 function relDismiss(id){const b=books.find(x=>x.id===id);if(!b)return;const prev=before(),v=nextVolOf(b);
   b.latest=Math.max(+b.latest||0,v);delete b.nextDate;delete b.nextVol;b.updated=Date.now();
   commit(prev,`「${b.title}」の既刊を${v}巻にしました（新刊未購入として残ります）`)}
@@ -464,7 +489,7 @@ function saveIcs(b){if(!relOK(b)){toast('先に発売日を入れて保存して
 function newsClick(e){
   const t=e.target.closest('[data-rb],[data-rd],[data-ics],[data-re],[data-p1],[data-nh]');if(!t)return false;
   if(t.dataset.rb)relBought(t.dataset.rb);else if(t.dataset.rd)relDismiss(t.dataset.rd);else if(t.dataset.ics)saveIcs(books.find(x=>x.id===t.dataset.ics));
-  else if(t.dataset.re)openEd(t.dataset.re);else if(t.dataset.p1)plusOne(t.dataset.p1);
+  else if(t.dataset.re)openEd(t.dataset.re);else if(t.dataset.p1)buyNext(t.dataset.p1);
   else if(t.dataset.nh!==undefined){try{sessionStorage.setItem('news-hide-'+todayS(),'1')}catch(err){}renderNews()}
   return true;
 }
@@ -844,7 +869,7 @@ $('#bLoad').onclick=()=>{
   catch(e){toast('読み込めませんでした。内容を確認してください')}
 };
 try{if(window.self!==window.top)$('#bDl').style.display='none'}catch(e){$('#bDl').style.display='none'}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEd();clearInterval(rTimer);$('#ovR').classList.remove('on');$('#ovQ').classList.remove('on');$('#ovT').classList.remove('on');$('#ovM').classList.remove('on');$('#ovB').classList.remove('on')}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEd();byCb=null;$('#ovBuy').classList.remove('on');clearInterval(rTimer);$('#ovR').classList.remove('on');$('#ovQ').classList.remove('on');$('#ovT').classList.remove('on');$('#ovM').classList.remove('on');$('#ovB').classList.remove('on')}});
 render();
 }
 </script>
