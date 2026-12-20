@@ -161,6 +161,17 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .mprev em{font-style:normal;font-size:12px;font-weight:700;padding:0 6px;border-radius:6px;background:var(--soft);white-space:nowrap}
 .mprev em.nw{background:var(--red);color:#fff}
 .mprev small{color:var(--mute)}
+.simw{flex-basis:100%;font-size:13px;color:#b7791f;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.simw button{min-height:34px;padding:2px 10px;border-radius:8px;border:1.5px solid #b7791f;background:var(--card);color:#b7791f;font-weight:700;font-size:12px}
+.dup.soft{border-color:#b7791f;background:color-mix(in srgb,#f2c94c 14%,var(--card))}
+.dup.soft button{border-color:#b7791f;color:#b7791f}
+.dupbar:empty{display:none}
+.dupbar{max-width:1100px;margin:12px auto 0;padding:0 max(5vw,16px)}
+.dupbar div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border:2px solid #b7791f;border-radius:14px;padding:10px 14px;background:color-mix(in srgb,#f2c94c 12%,var(--card));font-size:14px}
+.dupbar b{flex:1 1 200px}
+.dg{border:1.5px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;display:grid;gap:4px}
+.dg .dt{font-size:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}.dg .dt small{color:var(--mute)}
+.dg .arrow{font-size:13px;font-weight:700;color:#2f8f4e}
 .wres:empty{display:none}
 .wres{display:grid;gap:4px;max-height:240px;overflow-y:auto;margin-top:4px}
 .wres button{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);text-align:left}
@@ -282,6 +293,7 @@ body.hasbar .toast{bottom:170px}
   <div class="idx" id="idx"></div>
 </div>
 
+<div class="dupbar" id="dupBar"></div>
 <div class="news" id="news"></div>
 <main id="list"></main>
 
@@ -378,6 +390,12 @@ body.hasbar .toast{bottom:170px}
     <div style="display:flex;gap:6px"><input id="byOther" list="apps" placeholder="サイト・アプリ名" style="flex:1"><button type="button" class="btn" id="byOk">決定</button></div></div>
   <div class="acts"><span class="sp"></span><button type="button" class="btn ghost" id="byClose">やめる</button></div>
 </div></div>
+<div class="ov" id="ovDup"><div class="panel">
+  <h2>重複している作品</h2>
+  <p class="hint" style="margin:-6px 0 12px">同じ作品が2つ以上登録されています。まとめると、巻・既読・評価・ティアなどを1つにまとめて、残りを消します。</p>
+  <div id="dupList"></div>
+  <div class="acts"><span class="sp"></span><button type="button" class="btn ghost" id="dupClose">閉じる</button><button type="button" class="btn pri" id="dupAll">全部まとめる</button></div>
+</div></div>
 <div class="ov" id="ovR"><div class="panel rpanel">
   <p class="hint" style="margin:0 0 6px">今日読むのは…</p>
   <div class="rcard" id="rCard"></div>
@@ -465,6 +483,31 @@ function card(b){
 }
 
 let view='shelf',lastUnread=[];
+// ===== 重複のまとめ =====
+function dupGroups(){const m=new Map();for(const b of books){const k=normKey(b.title);if(!k)continue;if(!m.has(k))m.set(k,[]);m.get(k).push(b)}return[...m.values()].filter(g=>g.length>1)}
+function mergeGroup(g){
+  const sorted=g.slice().sort((a,b)=>owned(b).size-owned(a).size||(a.updated||0)-(b.updated||0)),keep=sorted[0],rest=sorted.slice(1);
+  for(const r of rest){
+    const own=owned(keep);keep.purchases=keep.purchases||[];
+    for(const p of r.purchases||[])for(let v=+p.from;v<=(+p.to||+p.from)&&v<2000;v++){if(own.has(v))continue;own.add(v);const q=keep.purchases.find(q=>+q.to===v-1&&q.app===p.app);if(q)q.to=v;else keep.purchases.push({app:p.app,from:v,to:v})}
+    keep.latest=Math.max(+keep.latest||0,+r.latest||0)||'';
+    if((+r.read||0)>(+keep.read||0)){keep.read=r.read;keep.page=r.page||''}
+    keep.rating=Math.max(+keep.rating||0,+r.rating||0);if(r.status==='完結')keep.status='完結';
+    for(const f of['author','yomi','memo','cover','tier','nextDate','nextVol','nextVolTo'])if(!keep[f]&&r[f])keep[f]=r[f];
+    if(!keep.tierOrder&&r.tierOrder)keep.tierOrder=r.tierOrder;
+    if((+r.reading||0)>(+keep.reading||0))keep.reading=r.reading;
+    for(const L of (typeof tlists!=='undefined'?tlists:[]))if(L.place){if(r.id in L.place&&!(keep.id in L.place))L.place[keep.id]=L.place[r.id];delete L.place[r.id]}
+  }
+  keep.updated=Date.now();books=books.filter(x=>!rest.includes(x));return keep;
+}
+function drawDupList(){const g=dupGroups();if(!g.length){$('#ovDup').classList.remove('on');return}
+  $('#dupList').innerHTML=g.map((grp,i)=>`<div class="dg">${grp.map(b=>`<div class="dt"><b>${esc(b.title)}</b><small>${esc(ranges(owned(b))||'巻なし')}${owned(b).size?'巻':''}${b.author?'・'+esc(b.author):''}${runs(b).length?'・'+esc([...new Set(runs(b).map(r=>r.app).filter(Boolean))].join('、')):''}</small></div>`).join('')}
+   <div class="dt"><span class="arrow">まとめると → ${esc(ranges(new Set(grp.flatMap(b=>[...owned(b)]))))||'巻なし'}巻</span><button type="button" class="btn sm" data-dg="${i}">この組をまとめる</button></div></div>`).join('')}
+$('#dupBar').addEventListener('click',e=>{if(e.target.id==='dupOpenAll'){drawDupList();$('#toast').classList.remove('on');$('#ovDup').classList.add('on')}});
+$('#dupList').onclick=e=>{const t=e.target.closest('[data-dg]');if(!t)return;const g=dupGroups()[+t.dataset.dg];if(!g)return;const prev=before(),k=mergeGroup(g);if(typeof saveTL==='function')saveTL();commit(prev,`「${k.title}」を1つにまとめました`);drawDupList()};
+$('#dupAll').onclick=()=>{const prev=before(),g=dupGroups();g.forEach(mergeGroup);if(typeof saveTL==='function')saveTL();$('#ovDup').classList.remove('on');commit(prev,`${g.length}組の重複をまとめました`)};
+$('#dupClose').onclick=()=>$('#ovDup').classList.remove('on');
+$('#ovDup').onclick=e=>{if(e.target.id==='ovDup')$('#ovDup').classList.remove('on')};
 // ===== 新刊お知らせ =====
 const pad=n=>String(n).padStart(2,'0');
 const todayS=()=>{const d=new Date();return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
@@ -690,6 +733,7 @@ function render(){
   const byKana=(a,b)=>coll.compare(key(a),key(b));
   list.sort(so==='rate'?(a,b)=>(b.rating||0)-(a.rating||0)||byKana(a,b):so==='upd'?(a,b)=>(b.updated||0)-(a.updated||0):byKana);
   document.body.classList.remove('hasbar');
+  {const g=dupGroups();$('#dupBar').innerHTML=g.length?`<div><b>同じ作品が重複して登録されています（${g.length}組）</b><button class="btn sm" id="dupOpenAll">確認してまとめる</button></div>`:''}
   renderNews();{const n=books.filter(b=>(relOK(b)&&daysTo(b.nextDate)<=0)||(!relOK(b)&&info(b).nw>0)).length;$('#nwN').textContent=n;$('#nwN').hidden=!n}
   if(view==='news'){$('#idx').style.display='none';renderNewsTab(list);return}
   if(view==='tier'){$('#idx').style.display='none';renderTier(list);return}
@@ -796,12 +840,18 @@ $('#iPur').onclick=e=>{if(e.target.dataset.x!==undefined){tmp.splice(+e.target.d
 $('#addPur').onclick=()=>{const m=Math.max(0,...tmp.map(p=>+p.to||+p.from||0));tmp.push({app:tmp.at(-1)?.app||'',from:m+1,to:''});drawPur()};
 // 重複チェック：全角半角・カタカナひらがな・大文字小文字・空白や記号の違いは同じ作品とみなす
 const norm=s=>hira(String(s||'').normalize('NFKC')).toLowerCase().replace(/[\s・\-~〜!?！？.,、。:：'"「」『』（）()\[\]【】☆★♪]/g,'');
-const findDup=t=>{const n=norm(t);return n?books.find(b=>b!==editing&&norm(b.title)===n):null};
+// 【電子限定】(ジャンプコミックスDIGITAL) などのラベルを外して比べる（数字だけのカッコは巻数なので残す）
+const baseTitle=s=>String(s||'').normalize('NFKC').replace(/[【\[［〔][^】\]］〕]*[】\]］〕]/g,' ').replace(/[（(]([^）)]*)[）)]/g,(m,c)=>/^\s*\d+\s*$/.test(c)?m:' ').replace(/\s+/g,' ').trim();
+const normKey=s=>norm(baseTitle(s));
+const findDup=t=>{const n=normKey(t);return n?books.find(b=>b!==editing&&normKey(b.title)===n):null};
+const findSim=(t,skip)=>{const n=normKey(t);if(n.length<3)return null;return books.find(b=>b!==skip&&b!==editing&&(()=>{const k=normKey(b.title);if(!k||k===n)return false;const[a,c]=k.length<n.length?[k,n]:[n,k];return a.length>=3&&c.startsWith(a)})())};
 function showDup(){const t=$('#iTitle').value,d=findDup(t);
-  $('#dup').classList.toggle('on',!!d);$('#iTitle').classList.toggle('ng',!!d);
-  $('#dup').innerHTML=d?`「${esc(d.title)}」はもう登録されています。<br><button type="button" id="dupOpen">登録済みの「${esc(d.title)}」を開く</button>`:'';
+  const sm=d?null:findSim(t);
+  $('#dup').classList.toggle('on',!!(d||sm));$('#dup').classList.toggle('soft',!d&&!!sm);$('#iTitle').classList.toggle('ng',!!d);
+  $('#dup').innerHTML=d?`「${esc(d.title)}」はもう登録されています。<br><button type="button" id="dupOpen" data-id="${esc(d.id)}">登録済みの「${esc(d.title)}」を開く</button>`
+    :sm?`似た作品「${esc(sm.title)}」が登録されています。同じ作品ならそちらに巻を書き足してください（別の作品ならこのまま保存できます）。<br><button type="button" id="dupOpen" data-id="${esc(sm.id)}">「${esc(sm.title)}」を開く</button>`:'';
   return d}
-$('#dup').onclick=e=>{if(e.target.id==='dupOpen'){const d=findDup($('#iTitle').value);if(d)openEd(d.id)}};
+$('#dup').onclick=e=>{if(e.target.id==='dupOpen'&&e.target.dataset.id)openEd(e.target.dataset.id)};
 $('#iTitle').addEventListener('input',showDup);
 $('#iTitle').oninput=e=>{const t=e.target.value;if(/^[ぁ-ヿー\s・ー]+$/.test(t)&&!editing)$('#iYomi').value=hira(t);if(!cover)drawCover()};
 $('#cancel').onclick=closeEd;
@@ -845,7 +895,7 @@ const json=()=>JSON.stringify({books,tiers,tlists},null,1);
 function parseLines(txt){
   const map=new Map();
   for(let line of txt.split(/\r?\n/)){
-    line=line.normalize('NFKC').replace(/\s+/g,' ').trim();if(!line)continue;
+    line=baseTitle(line);if(!line)continue;
     let status='',latest=0,vols=[],full=false,rf='';
     const TK=w=>new RegExp('(^|\\s)(?:'+w+')(?=\\s|$)','g');
     if(TK('未読').test(line)){rf='unread';line=line.replace(TK('未読'),' ')}
@@ -860,19 +910,21 @@ function parseLines(txt){
     else if(!vols.length&&(m=line.match(/^(.*?)\s*[(（]\s*(\d+)\s*[)）]$/))||(m=line.match(/^(.*?)\s*第?\s*(\d+)\s*巻$/))||(m=line.match(/^(.*\S)\s+(\d+)$/))){if(m[1].trim()){vols.push(+m[2]);line=m[1]}}
     if(!vols.length&&full)for(let v=1;v<=latest&&v<2000;v++)vols.push(v);
     const title=line.replace(/[\s:：\-・]+$/,'').trim();if(!title)continue;
-    const k=norm(title),e=map.get(k)||{title,vols:new Set(),status:'',latest:0,rf:''};if(rf)e.rf=rf;
+    const k=normKey(title),e=map.get(k)||{title,vols:new Set(),status:'',latest:0,rf:''};if(rf)e.rf=rf;
     vols.forEach(v=>e.vols.add(v));if(status)e.status=status;if(latest)e.latest=Math.max(e.latest,latest);map.set(k,e);
   }
-  return [...map.values()].map(e=>{const ex=books.find(b=>norm(b.title)===norm(e.title)),own=ex?owned(ex):new Set();
-    return{...e,ex,add:[...e.vols].filter(v=>!own.has(v)).sort((a,b)=>a-b)}});
+  return [...map.values()].map(e=>{const k=normKey(e.title),ex=books.find(b=>normKey(b.title)===k)||(simMerge[k]&&books.find(b=>b.id===simMerge[k]))||null,sim=ex?null:findSim(e.title),own=ex?owned(ex):new Set();
+    return{...e,ex,sim,key:k,add:[...e.vols].filter(v=>!own.has(v)).sort((a,b)=>a-b)}});
 }
+let simMerge={};
 function mPreview(){
   const list=parseLines($('#mTxt').value),nw=list.filter(e=>!e.ex).length,def=$('#mRead .on').dataset.rd;
   $('#mGo').disabled=!list.length;
-  $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'':'nw'}">${e.ex?'追加':'新規'}</em><b>${esc(e.title)}</b><small>${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
+  $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'':'nw'}">${e.ex?'追加':'新規'}</em><b>${esc(e.title)}</b>${e.ex&&normKey(e.ex.title)!==e.key?`<small>→「${esc(e.ex.title)}」に追加</small>`:''}${e.sim?`<span class="simw">似た作品「${esc(e.sim.title)}」があります <button type="button" data-sm="${esc(e.key)}" data-sb="${esc(e.sim.id)}">同じ作品なのでこちらに追加</button></span>`:''}<small>${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
 }
-$('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mWQ').value='';drawWRes();mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
+$('#bulk').onclick=()=>{simMerge={};const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mWQ').value='';drawWRes();mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
 $('#mTxt').addEventListener('input',mPreview);
+$('#mPrev').addEventListener('click',e=>{const t=e.target.closest('[data-sm]');if(!t)return;simMerge[t.dataset.sm]=t.dataset.sb;mPreview()});
 // まとめて登録：登録済み作品の検索
 function drawWRes(){
   const q=norm($('#mWQ').value);if(!q){$('#mWRes').innerHTML='';return}
