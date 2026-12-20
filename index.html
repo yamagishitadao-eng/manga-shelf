@@ -161,6 +161,9 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .mprev em{font-style:normal;font-size:12px;font-weight:700;padding:0 6px;border-radius:6px;background:var(--soft);white-space:nowrap}
 .mprev em.nw{background:var(--red);color:#fff}
 .mprev small{color:var(--mute)}
+.rtv{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.rtv button{min-height:52px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);font:400 18px "Dela Gothic One",sans-serif}
+.rtv button:hover{background:var(--ink);color:var(--bg)}
 .simw{flex-basis:100%;font-size:13px;color:#b7791f;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .simw button{min-height:34px;padding:2px 10px;border-radius:8px;border:1.5px solid #b7791f;background:var(--card);color:#b7791f;font-weight:700;font-size:12px}
 .dup.soft{border-color:#b7791f;background:color-mix(in srgb,#f2c94c 14%,var(--card))}
@@ -213,7 +216,7 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .ub{display:grid;gap:6px;flex:none}
 .ub button{min-height:40px;padding:6px 12px;border-radius:8px;border:1.5px solid var(--ink);background:var(--card);font-weight:700;font-size:14px;white-space:nowrap}
 .ub button:first-child{background:var(--ink);color:var(--bg)}
-@media(max-width:600px){.urow{flex-wrap:wrap}.ub{grid-template-columns:1fr 1fr;width:100%}}
+@media(max-width:600px){.urow{flex-wrap:wrap}.ub{grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;width:100%}}
 .dup{display:none;background:color-mix(in srgb,var(--red) 12%,var(--card));border:1.5px solid var(--red);border-radius:10px;padding:8px 12px;font-size:14px}
 .dup.on{display:block}
 .dup button{margin-top:6px;min-height:40px;padding:6px 12px;border-radius:8px;border:1.5px solid var(--red);background:var(--card);color:var(--red);font-weight:700}
@@ -395,6 +398,12 @@ body.hasbar .toast{bottom:170px}
   <p class="hint" style="margin:-6px 0 12px">同じ作品が2つ以上登録されています。まとめると、巻・既読・評価・ティアなどを1つにまとめて、残りを消します。</p>
   <div id="dupList"></div>
   <div class="acts"><span class="sp"></span><button type="button" class="btn ghost" id="dupClose">閉じる</button><button type="button" class="btn pri" id="dupAll">全部まとめる</button></div>
+</div></div>
+<div class="ov" id="ovRT"><div class="panel">
+  <h2 id="rtT"></h2>
+  <p class="hint" style="margin:-6px 0 12px">何巻まで読みましたか？（押すとそこまで読んだことになります）</p>
+  <div class="rtv" id="rtVols"></div>
+  <div class="acts"><span class="sp"></span><button type="button" class="btn ghost" id="rtClose">やめる</button></div>
 </div></div>
 <div class="ov" id="ovR"><div class="panel rpanel">
   <p class="hint" style="margin:0 0 6px">今日読むのは…</p>
@@ -703,16 +712,29 @@ function urow(b){
     <div class="line">未読 <b>${un.length}</b>冊（${esc(ranges(new Set(un)))}巻）</div>
     <div class="nx">${pg&&rv===nx?`<span class="bm">読みかけ ${nx}巻 ${pg}ページ</span>`:`次は <b>${nx}巻</b>`}<i style="background:${col(app)}"></i>${esc(app||'アプリ未設定')}</div>
     <label class="pg">${nx}巻の<input type="number" min="0" inputmode="numeric" data-pg="${esc(b.id)}" value="${pg&&rv===nx?pg:''}" placeholder="—">ページまで</label></div>
-   <div class="ub"><button data-r1="${esc(b.id)}">${nx}巻を読んだ</button><button data-ra="${esc(b.id)}">全部読んだ</button></div></article>`;
+   <div class="ub"><button data-r1="${esc(b.id)}">${nx}巻を読んだ</button>${un.length>2?`<button data-rt="${esc(b.id)}">何巻まで？</button>`:''}<button data-ra="${esc(b.id)}">全部読んだ</button></div></article>`;
 }
 function markRead(id,all){
   const b=books.find(x=>x.id===id);if(!b)return;const prev=before(),{un,max}=info(b);if(!un.length)return;
-  b.read=all?max:un[0];b.page='';b.updated=Date.now();
-  if(all||un.length<=1)delete b.reading;else b.reading=Date.now();
-  commit(prev,all?`「${b.title}」を全部読んだ`:`「${b.title}」${un[0]}巻を読んだ`);
-  const fin=!info(b).un.length,ranked=tiers.some(t=>t.id===b.tier);
-  if(fin||!ranked)setTimeout(()=>askTier(b,fin),250);
+  readTo(b,all?max:un[0],prev,all?`「${b.title}」を全部読んだ`:`「${b.title}」${un[0]}巻を読んだ`);
 }
+// 何巻まで読んだかをまとめて記録。持っている巻を全部読み終えたときだけティアを聞く
+function readTo(b,v,prev,msg){
+  b.read=v;b.page='';b.updated=Date.now();
+  const fin=!info(b).un.length;if(fin)delete b.reading;else b.reading=Date.now();
+  commit(prev,msg);
+  if(fin)setTimeout(()=>askTier(b,true),250);
+}
+let rtId=null;
+function openRT(id){const b=books.find(x=>x.id===id);if(!b)return;const{un}=info(b);if(!un.length)return;rtId=id;
+  $('#rtT').textContent=`「${b.title}」`;
+  $('#rtVols').innerHTML=un.map(v=>`<button type="button" data-rv="${v}">${v}巻</button>`).join('');
+  $('#toast').classList.remove('on');$('#ovRT').classList.add('on')}
+$('#rtVols').onclick=e=>{const t=e.target.closest('[data-rv]');if(!t)return;const b=books.find(x=>x.id===rtId);$('#ovRT').classList.remove('on');if(!b)return;
+  const{un}=info(b),v=+t.dataset.rv,n=un.filter(x=>x<=v).length;
+  readTo(b,v,before(),un[0]===v?`「${b.title}」${v}巻を読んだ`:`「${b.title}」${un[0]}〜${v}巻（${n}冊）を読んだ`)};
+$('#rtClose').onclick=()=>$('#ovRT').classList.remove('on');
+$('#ovRT').onclick=e=>{if(e.target.id==='ovRT')$('#ovRT').classList.remove('on')};
 $('#tabs').onclick=e=>{const t=e.target.closest('[data-v]');if(!t)return;view=t.dataset.v;tSel=null;for(const x of $('#tabs').children)x.classList.toggle('on',x===t);render();window.scrollTo(0,0)};
 function render(){
   const q=$('#q').value.trim().toLowerCase(),fa=$('#fApp').value,ff=$('#fFlag').value,so=$('#sort').value;
@@ -881,7 +903,7 @@ $('#list').addEventListener('change',e=>{const id=e.target.dataset.pg;if(!id)ret
   if(p>0){b.read=nx;b.page=p;b.reading=Date.now()}else{b.read=rd;b.page=''}b.updated=Date.now();
   commit(prev,p>0?`「${b.title}」${nx}巻 ${p}ページにしおり`:'しおりを外しました')});
 $('#list').onclick=e=>{if(tierClick(e))return;if(newsClick(e))return;if(e.target.id==='rnd'){pickRandom();return}
-  const pn=e.target.closest('[data-pin]');if(pn){const b=books.find(x=>x.id===pn.dataset.pin);if(b){if(isReading(b))delete b.reading;else b.reading=Date.now();save();render();toast(isReading(b)?`「${b.title}」を一番上に固定しました`:`「${b.title}」の固定を外しました`)}return}if(e.target.closest('.pg'))return;const r1=e.target.closest('[data-r1],[data-ra]');if(r1){markRead(r1.dataset.r1||r1.dataset.ra,!!r1.dataset.ra);return}const u=e.target.closest('.urow');if(u){openEd(u.dataset.id);return}const p=e.target.closest('[data-plus]');if(p){e.stopPropagation();plusOne(p.dataset.plus);return}const c=e.target.closest('.card');if(c)openEd(c.dataset.id)};
+  const pn=e.target.closest('[data-pin]');if(pn){const b=books.find(x=>x.id===pn.dataset.pin);if(b){if(isReading(b))delete b.reading;else b.reading=Date.now();save();render();toast(isReading(b)?`「${b.title}」を一番上に固定しました`:`「${b.title}」の固定を外しました`)}return}if(e.target.closest('.pg'))return;const rt=e.target.closest('[data-rt]');if(rt){openRT(rt.dataset.rt);return}const r1=e.target.closest('[data-r1],[data-ra]');if(r1){markRead(r1.dataset.r1||r1.dataset.ra,!!r1.dataset.ra);return}const u=e.target.closest('.urow');if(u){openEd(u.dataset.id);return}const p=e.target.closest('[data-plus]');if(p){e.stopPropagation();plusOne(p.dataset.plus);return}const c=e.target.closest('.card');if(c)openEd(c.dataset.id)};
 $('#list').onkeydown=e=>{if(e.key==='Enter'&&(e.target.classList.contains('card')||e.target.classList.contains('urow')))openEd(e.target.dataset.id)};
 $('#idx').onclick=e=>{const g=e.target.dataset.g;if(g)document.getElementById('g-'+g)?.scrollIntoView({behavior:'smooth'})};
 ['#q','#fApp','#fFlag','#sort'].forEach(s=>$(s).addEventListener('input',render));
@@ -991,7 +1013,7 @@ $('#bLoad').onclick=()=>{
   catch(e){toast('読み込めませんでした。内容を確認してください')}
 };
 try{if(window.self!==window.top)$('#bDl').style.display='none'}catch(e){$('#bDl').style.display='none'}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEd();byCb=null;$('#ovBuy').classList.remove('on');clearInterval(rTimer);$('#ovR').classList.remove('on');$('#ovQ').classList.remove('on');$('#ovT').classList.remove('on');$('#ovM').classList.remove('on');$('#ovB').classList.remove('on')}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEd();$('#ovRT').classList.remove('on');byCb=null;$('#ovBuy').classList.remove('on');clearInterval(rTimer);$('#ovR').classList.remove('on');$('#ovQ').classList.remove('on');$('#ovT').classList.remove('on');$('#ovM').classList.remove('on');$('#ovB').classList.remove('on')}});
 render();
 }
 </script>
