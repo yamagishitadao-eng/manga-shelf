@@ -18,6 +18,7 @@
 --own:light-dark(#151412,#f1eee8);--gap:light-dark(#f2c94c,#e0b33a);--soft:light-dark(#efece6,#2a2825)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -116,6 +117,10 @@ main{max-width:1100px;margin:auto;padding:12px max(5vw,16px) 80px}
 @media(max-width:600px){.tlab{width:58px}.tlab b{font-size:30px}.tile{width:62px}.tile .cover{width:62px;height:88px}.tzone{gap:8px;padding:10px}.trow{min-height:104px}}
 @media(prefers-reduced-motion:reduce){.tile,.tzone{transition:none}}
 .nxb{display:grid;gap:8px}
+.nxfix{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+.nxfix span{flex-basis:100%}
+.nxfix button{min-height:40px;padding:4px 12px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);font-weight:700;font-size:13px;color:var(--ink)}
+.purfix{outline:3px solid var(--red);outline-offset:4px;border-radius:10px}
 .tag.wait{background:transparent;border:1.5px dashed var(--mute);color:var(--ink)}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs button{flex:none}
 @media(max-width:600px){.tl2{display:none}.tabs{gap:4px}.tabs button{padding:6px 11px;font-size:15px}.tabs b{margin-left:2px;padding:0 5px}}
@@ -339,7 +344,7 @@ body.hasbar .toast{bottom:170px}
   <div class="f"><span class="lbl">購入記録（アプリごと・巻の範囲）</span>
     <div id="iPur"></div>
     <button type="button" class="btn ghost" id="addPur">＋ 購入記録を追加</button>
-    <p class="hint">例: Kindle 1〜5巻、ジャンプ+ 6〜12巻。1冊だけなら同じ数字を入れます。</p>
+    <p class="hint">例: Kindle 1〜5巻、ジャンプ+ 6〜12巻。1冊だけなら同じ数字を入れます。<b>間違えて記録した巻は、ここで数字やアプリを直すか、右の×で消して「保存」</b>してください。</p>
   </div>
   <div class="f"><label for="iMemo">メモ</label><input id="iMemo" placeholder="次は紙で買う、など"></div>
   <div class="acts">
@@ -394,6 +399,8 @@ body.hasbar .toast{bottom:170px}
     <button type="button" class="btn pri" id="nxSave">発売日を登録する</button>
     <button type="button" class="btn" id="nxWait">まだ分からない（待ちリストに入れる）</button>
     <button type="button" class="btn ghost" id="nxStop">もう追わない（完結・買わない）</button>
+  </div>
+  <div class="nxfix"><span>買った巻やアプリを間違えた？</span><button type="button" id="nxUndo">今の購入を取り消す</button><button type="button" id="nxEdit">購入記録を直す</button>
   </div>
 </div></div>
 <div class="ov" id="ovBuy"><div class="panel">
@@ -562,7 +569,8 @@ const isWaiting=b=>!!b.follow&&!relOK(b)&&b.status!=='完結'&&!info(b).nw;
 function migrateFollow(){let ch=false;for(const b of books)if(b.follow===undefined&&b.status!=='完結'&&info(b).s.size){b.follow=true;ch=true}return ch}
 if(migrateFollow())save();
 let nxId=null;
-function askNext(b){nxId=b.id;const v=Math.max(+b.latest||0,info(b).max)+1;
+let nxSnap=null;
+function askNext(b){nxId=b.id;nxSnap=snap;$('#nxUndo').hidden=!nxSnap;const v=Math.max(+b.latest||0,info(b).max)+1;
   $('#nxT').textContent=`「${b.title}」次は${v}巻`;
   $('#nxS').textContent='次の新刊のときに分かるようにしておきます。発売日が決まっていれば入れてください。';
   $('#nxDate').value=relOK(b)?b.nextDate:'';$('#toast').classList.remove('on');$('#ovNx').classList.add('on')}
@@ -571,6 +579,9 @@ function nxDone(kind){const b=books.find(x=>x.id===nxId);$('#ovNx').classList.re
     b.nextDate=d;b.nextVol=v;delete b.nextVolTo;b.follow=true;b.updated=Date.now();commit(prev,`「${b.title}」${v}巻の発売日（${fmtD(d)}）を登録しました`)}
   else if(kind==='wait'){b.follow=true;delete b.nextDate;delete b.nextVol;delete b.nextVolTo;b.updated=Date.now();commit(prev,`「${b.title}」を次の新刊待ちに入れました`)}
   else{b.follow=false;delete b.nextDate;delete b.nextVol;delete b.nextVolTo;b.updated=Date.now();commit(prev,`「${b.title}」の新刊は追わないことにしました`)}}
+$('#nxUndo').onclick=()=>{$('#ovNx').classList.remove('on');if(!nxSnap)return;books=JSON.parse(nxSnap);snap=nxSnap=null;save();render();toast('今の購入を取り消しました')};
+$('#nxEdit').onclick=()=>{$('#ovNx').classList.remove('on');openPurchases(nxId)};
+function openPurchases(id){openEd(id);setTimeout(()=>{const el=$('#iPur');el.scrollIntoView({block:'center'});el.classList.add('purfix');setTimeout(()=>el.classList.remove('purfix'),2500)},150)}
 $('#nxSave').onclick=()=>nxDone('save');$('#nxWait').onclick=()=>nxDone('wait');$('#nxStop').onclick=()=>nxDone('stop');
 $('#ovNx').onclick=e=>{if(e.target.id==='ovNx')$('#ovNx').classList.remove('on')};
 function buyNext(id){const b=books.find(x=>x.id===id);if(!b)return;const v=info(b).max+1;
@@ -598,9 +609,9 @@ function renderNewsTab(list){
   if(!up.length&&!notBought.length&&!waiting.length){$('#list').innerHTML='<div class="empty"><b>新刊の予定はまだありません</b>作品の編集画面で「次の巻の発売日」を入れると、ここに並びます</div>';return}
   $('#list').innerHTML=(up.length?`<h3 class="uh">発売日が決まっている <small>${up.length}作品</small></h3><div class="nbox" style="border-color:var(--line)">${up.map(b=>relRow(b,true)).join('')}</div>`:'')+
    (notBought.length?`<h3 class="uh">発売済み・まだ買っていない <small>${notBought.length}作品</small></h3><div class="nbox" style="border-color:var(--line)">${notBought.map(b=>{const i=info(b),app=lastApp(b);
-     return `<div class="nrow">${coverHTML(b)}<span class="nt"><b>${esc(b.title)}</b><small>${i.max+1===+b.latest?i.max+1:(i.max+1)+'〜'+(+b.latest)}巻が未購入${app?'・前の巻は'+esc(app):''}</small></span><span class="nb"><button class="p" data-p1="${esc(b.id)}">${i.max+1}巻を買った</button></span></div>`}).join('')}</div>`:'')+
+     return `<div class="nrow">${coverHTML(b)}<span class="nt"><b>${esc(b.title)}</b><small>${i.max+1===+b.latest?i.max+1:(i.max+1)+'〜'+(+b.latest)}巻が未購入${app?'・前の巻は'+esc(app):''}</small></span><span class="nb"><button class="p" data-p1="${esc(b.id)}">${i.max+1}巻を買った</button><button data-pfix="${esc(b.id)}">購入を直す</button></span></div>`}).join('')}</div>`:'')+
    (waiting.length?`<h3 class="uh">次の新刊待ち（発売日未定） <small>${waiting.length}作品</small></h3><div class="nbox" style="border-color:var(--line)">${waiting.map(b=>{const v=nextVolOf(b),app=lastApp(b);
-     return `<div class="nrow">${coverHTML(b)}<span class="nt"><b>${esc(b.title)} ${v}巻</b><small>発売日はまだ未定${app?'・前の巻は'+esc(app):''}</small></span><span class="nb"><button data-nx="${esc(b.id)}">発売日を入れる</button><button class="p" data-p1="${esc(b.id)}">出た！買った</button><button data-nstop="${esc(b.id)}">追わない</button></span></div>`}).join('')}</div>`:'');
+     return `<div class="nrow">${coverHTML(b)}<span class="nt"><b>${esc(b.title)} ${v}巻</b><small>発売日はまだ未定${app?'・前の巻は'+esc(app):''}</small></span><span class="nb"><button data-nx="${esc(b.id)}">発売日を入れる</button><button class="p" data-p1="${esc(b.id)}">出た！買った</button><button data-nstop="${esc(b.id)}">追わない</button><button data-pfix="${esc(b.id)}">購入を直す</button></span></div>`}).join('')}</div>`:'');
 }
 function icsFor(b){
   const v=nextVolOf(b),d=b.nextDate.replace(/-/g,''),[y,m,dd]=b.nextDate.split('-').map(Number),e=new Date(Date.UTC(y,m-1,dd+1)),end=`${e.getUTCFullYear()}${pad(e.getUTCMonth()+1)}${pad(e.getUTCDate())}`;
@@ -612,7 +623,8 @@ function icsFor(b){
 function saveIcs(b){if(!relOK(b)){toast('先に発売日を入れて保存してください');return}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([icsFor(b)],{type:'text/calendar'}));a.download=`${b.title}-${nextVolOf(b)}.ics`;document.body.append(a);a.click();a.remove();toast('カレンダーの登録画面を開きます')}catch(e){toast('この画面ではカレンダーに登録できません')}}
 function newsClick(e){
-  const t=e.target.closest('[data-rb],[data-rd],[data-ics],[data-re],[data-p1],[data-nh],[data-nx],[data-nstop]');if(!t)return false;
+  const t=e.target.closest('[data-rb],[data-rd],[data-ics],[data-re],[data-p1],[data-nh],[data-nx],[data-nstop],[data-pfix]');if(!t)return false;
+  if(t.dataset.pfix){openPurchases(t.dataset.pfix);return true}
   if(t.dataset.nx){const b=books.find(x=>x.id===t.dataset.nx);if(b)askNext(b);return true}
   if(t.dataset.nstop){nxId=t.dataset.nstop;nxDone('stop');return true}
   if(t.dataset.rb)relBought(t.dataset.rb);else if(t.dataset.rd)relDismiss(t.dataset.rd);else if(t.dataset.ics)saveIcs(books.find(x=>x.id===t.dataset.ics));
