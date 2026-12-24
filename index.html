@@ -115,6 +115,8 @@ main{max-width:1100px;margin:auto;padding:12px max(5vw,16px) 80px}
 .tile.sel .cover{box-shadow:0 0 0 3px #fff,0 0 22px 2px rgba(255,90,95,.7)}
 @media(max-width:600px){.tlab{width:58px}.tlab b{font-size:30px}.tile{width:62px}.tile .cover{width:62px;height:88px}.tzone{gap:8px;padding:10px}.trow{min-height:104px}}
 @media(prefers-reduced-motion:reduce){.tile,.tzone{transition:none}}
+.nxb{display:grid;gap:8px}
+.tag.wait{background:transparent;border:1.5px dashed var(--mute);color:var(--ink)}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs button{flex:none}
 @media(max-width:600px){.tl2{display:none}.tabs{gap:4px}.tabs button{padding:6px 11px;font-size:15px}.tabs b{margin-left:2px;padding:0 5px}}
 .news:empty{display:none}
@@ -265,6 +267,7 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .hint{font-size:13px;color:var(--mute);margin:4px 0 0}
 textarea{width:100%;min-height:160px;font-family:ui-monospace,monospace;font-size:13px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,120px);z-index:30;background:var(--ink);color:var(--bg);padding:10px 12px 10px 16px;border-radius:12px;display:flex;gap:12px;align-items:center;transition:transform .25s;max-width:92vw}
+.toast:not(.on){visibility:hidden;opacity:0}
 .toast.on{transform:translate(-50%,0)}
 body.hasbar .toast{bottom:170px}
 .toast button{background:none;border:0;color:var(--red);font-weight:700;min-height:36px}
@@ -383,6 +386,16 @@ body.hasbar .toast{bottom:170px}
 </div></div>
 
 <datalist id="apps"></datalist><datalist id="authorsDL"></datalist>
+<div class="ov" id="ovNx"><div class="panel">
+  <h2 id="nxT"></h2>
+  <p class="hint" id="nxS" style="margin:-6px 0 12px"></p>
+  <div class="f"><label for="nxDate">次の巻の発売日（分かれば）</label><input id="nxDate" type="date"></div>
+  <div class="nxb">
+    <button type="button" class="btn pri" id="nxSave">発売日を登録する</button>
+    <button type="button" class="btn" id="nxWait">まだ分からない（待ちリストに入れる）</button>
+    <button type="button" class="btn ghost" id="nxStop">もう追わない（完結・買わない）</button>
+  </div>
+</div></div>
 <div class="ov" id="ovBuy"><div class="panel">
   <h2 id="byT"></h2>
   <div class="f"><span class="lbl">買った巻</span>
@@ -484,7 +497,7 @@ function card(b){
     <div class="stars" aria-label="評価${b.rating||0}">${stars(b.rating||0)}${tierBadge(b)}</div>
     ${shelf}
     <div class="line">所持 <b>${s.size}</b>冊${s.size?`（${esc(ranges(s))}巻）`:''}${b.latest?` / 既刊${+b.latest}巻`:''}
-     ${nw?`<span class="tag new">新刊${nw}冊</span>`:''}${gaps.length?`<span class="tag gap">抜け ${esc(ranges(new Set(gaps)))}巻</span>`:''}${b.status==='完結'&&!nw&&!gaps.length&&s.size?'<span class="tag done">コンプ</span>':''}${relOK(b)?`<span class="tag rel">${esc(fmtD(b.nextDate))} ${relVols(b)}発売</span>`:''}</div>
+     ${nw?`<span class="tag new">新刊${nw}冊</span>`:''}${gaps.length?`<span class="tag gap">抜け ${esc(ranges(new Set(gaps)))}巻</span>`:''}${b.status==='完結'&&!nw&&!gaps.length&&s.size?'<span class="tag done">コンプ</span>':''}${relOK(b)?`<span class="tag rel">${esc(fmtD(b.nextDate))} ${relVols(b)}発売</span>`:isWaiting(b)?`<span class="tag wait">次は${nextVolOf(b)}巻待ち</span>`:''}</div>
     ${s.size?`<div class="line">読んだ：${rd?`<b>${Math.min(rd,max)}</b>巻まで`:pg?'':'まだ'}${pg&&rv?` <span class="bm">${rv}巻 ${pg}ページ</span>`:''}${un.length?`<span class="tag unr">未読${un.length}冊</span>`:'<span class="tag done">全部読んだ</span>'}</div>`:''}
     ${chips}
     ${b.memo?`<div class="meta">${esc(b.memo)}</div>`:''}
@@ -543,10 +556,27 @@ $('#byClose').onclick=()=>{byCb=null;$('#ovBuy').classList.remove('on')};
 $('#ovBuy').onclick=e=>{if(e.target.id==='ovBuy'){byCb=null;$('#ovBuy').classList.remove('on')}};
 function addVol(b,v,app,vTo){vTo=Math.max(vTo||v,v);const own=owned(b),need=[];for(let x=v;x<=vTo&&x<2000;x++)if(!own.has(x))need.push(x);b.purchases=b.purchases||[];
   for(const x of need){const p=b.purchases.find(p=>+p.to===x-1&&p.app===app);if(p)p.to=x;else b.purchases.push({app,from:x,to:x})}b.latest=Math.max(+b.latest||0,vTo);b.updated=Date.now()}
+// ===== 次の新刊を待つ =====
+const isWaiting=b=>!!b.follow&&!relOK(b)&&b.status!=='完結'&&!info(b).nw;
+// 前から登録していた連載中の作品も、次の新刊待ちに入れる（「もう追わない」を選んだ作品はそのまま）
+function migrateFollow(){let ch=false;for(const b of books)if(b.follow===undefined&&b.status!=='完結'&&info(b).s.size){b.follow=true;ch=true}return ch}
+if(migrateFollow())save();
+let nxId=null;
+function askNext(b){nxId=b.id;const v=Math.max(+b.latest||0,info(b).max)+1;
+  $('#nxT').textContent=`「${b.title}」次は${v}巻`;
+  $('#nxS').textContent='次の新刊のときに分かるようにしておきます。発売日が決まっていれば入れてください。';
+  $('#nxDate').value=relOK(b)?b.nextDate:'';$('#toast').classList.remove('on');$('#ovNx').classList.add('on')}
+function nxDone(kind){const b=books.find(x=>x.id===nxId);$('#ovNx').classList.remove('on');if(!b)return;const prev=before(),v=Math.max(+b.latest||0,info(b).max)+1;
+  if(kind==='save'){const d=$('#nxDate').value;if(!d){$('#ovNx').classList.add('on');toast('発売日を入れてください（分からなければ「まだ分からない」）');return}
+    b.nextDate=d;b.nextVol=v;delete b.nextVolTo;b.follow=true;b.updated=Date.now();commit(prev,`「${b.title}」${v}巻の発売日（${fmtD(d)}）を登録しました`)}
+  else if(kind==='wait'){b.follow=true;delete b.nextDate;delete b.nextVol;delete b.nextVolTo;b.updated=Date.now();commit(prev,`「${b.title}」を次の新刊待ちに入れました`)}
+  else{b.follow=false;delete b.nextDate;delete b.nextVol;delete b.nextVolTo;b.updated=Date.now();commit(prev,`「${b.title}」の新刊は追わないことにしました`)}}
+$('#nxSave').onclick=()=>nxDone('save');$('#nxWait').onclick=()=>nxDone('wait');$('#nxStop').onclick=()=>nxDone('stop');
+$('#ovNx').onclick=e=>{if(e.target.id==='ovNx')$('#ovNx').classList.remove('on')};
 function buyNext(id){const b=books.find(x=>x.id===id);if(!b)return;const v=info(b).max+1;
-  askBuy(b,v,(app,f,t)=>{const prev=before();addVol(b,f,app,t);commit(prev,`「${b.title}」${volRange(f,t)}を${app}で買いました`)},Math.max(+b.latest||0,v))}
+  askBuy(b,v,(app,f,t)=>{const prev=before();addVol(b,f,app,t);commit(prev,`「${b.title}」${volRange(f,t)}を${app}で買いました`);if(b.status!=='完結'&&!info(b).nw)setTimeout(()=>askNext(b),300)},Math.max(+b.latest||0,v))}
 function relBought(id){const b=books.find(x=>x.id===id);if(!b)return;const v=nextVolOf(b),vt=nextToOf(b);
-  askBuy(b,v,(app,f,t)=>{const prev=before();addVol(b,f,app,t);b.latest=Math.max(+b.latest||0,vt);delete b.nextDate;delete b.nextVol;delete b.nextVolTo;commit(prev,`「${b.title}」${volRange(f,t)}を${app}で買いました`)},vt)}
+  askBuy(b,v,(app,f,t)=>{const prev=before();addVol(b,f,app,t);b.latest=Math.max(+b.latest||0,vt);delete b.nextDate;delete b.nextVol;delete b.nextVolTo;b.follow=true;commit(prev,`「${b.title}」${volRange(f,t)}を${app}で買いました`);if(b.status!=='完結'&&!info(b).nw)setTimeout(()=>askNext(b),300)},vt)}
 function relDismiss(id){const b=books.find(x=>x.id===id);if(!b)return;const prev=before(),v=nextToOf(b);
   b.latest=Math.max(+b.latest||0,v);delete b.nextDate;delete b.nextVol;delete b.nextVolTo;b.updated=Date.now();
   commit(prev,`「${b.title}」の既刊を${v}巻にしました（新刊未購入として残ります）`)}
@@ -564,10 +594,13 @@ function renderNews(){
 function renderNewsTab(list){
   const up=list.filter(relOK).sort((a,b)=>a.nextDate.localeCompare(b.nextDate));
   const notBought=list.filter(b=>!relOK(b)&&info(b).nw>0).sort((a,b)=>coll.compare(key(a),key(b)));
-  if(!up.length&&!notBought.length){$('#list').innerHTML='<div class="empty"><b>新刊の予定はまだありません</b>作品の編集画面で「次の巻の発売日」を入れると、ここに並びます</div>';return}
+  const waiting=list.filter(isWaiting).sort((a,b)=>coll.compare(key(a),key(b)));
+  if(!up.length&&!notBought.length&&!waiting.length){$('#list').innerHTML='<div class="empty"><b>新刊の予定はまだありません</b>作品の編集画面で「次の巻の発売日」を入れると、ここに並びます</div>';return}
   $('#list').innerHTML=(up.length?`<h3 class="uh">発売日が決まっている <small>${up.length}作品</small></h3><div class="nbox" style="border-color:var(--line)">${up.map(b=>relRow(b,true)).join('')}</div>`:'')+
    (notBought.length?`<h3 class="uh">発売済み・まだ買っていない <small>${notBought.length}作品</small></h3><div class="nbox" style="border-color:var(--line)">${notBought.map(b=>{const i=info(b),app=lastApp(b);
-     return `<div class="nrow">${coverHTML(b)}<span class="nt"><b>${esc(b.title)}</b><small>${i.max+1===+b.latest?i.max+1:(i.max+1)+'〜'+(+b.latest)}巻が未購入${app?'・前の巻は'+esc(app):''}</small></span><span class="nb"><button class="p" data-p1="${esc(b.id)}">${i.max+1}巻を買った</button></span></div>`}).join('')}</div>`:'');
+     return `<div class="nrow">${coverHTML(b)}<span class="nt"><b>${esc(b.title)}</b><small>${i.max+1===+b.latest?i.max+1:(i.max+1)+'〜'+(+b.latest)}巻が未購入${app?'・前の巻は'+esc(app):''}</small></span><span class="nb"><button class="p" data-p1="${esc(b.id)}">${i.max+1}巻を買った</button></span></div>`}).join('')}</div>`:'')+
+   (waiting.length?`<h3 class="uh">次の新刊待ち（発売日未定） <small>${waiting.length}作品</small></h3><div class="nbox" style="border-color:var(--line)">${waiting.map(b=>{const v=nextVolOf(b),app=lastApp(b);
+     return `<div class="nrow">${coverHTML(b)}<span class="nt"><b>${esc(b.title)} ${v}巻</b><small>発売日はまだ未定${app?'・前の巻は'+esc(app):''}</small></span><span class="nb"><button data-nx="${esc(b.id)}">発売日を入れる</button><button class="p" data-p1="${esc(b.id)}">出た！買った</button><button data-nstop="${esc(b.id)}">追わない</button></span></div>`}).join('')}</div>`:'');
 }
 function icsFor(b){
   const v=nextVolOf(b),d=b.nextDate.replace(/-/g,''),[y,m,dd]=b.nextDate.split('-').map(Number),e=new Date(Date.UTC(y,m-1,dd+1)),end=`${e.getUTCFullYear()}${pad(e.getUTCMonth()+1)}${pad(e.getUTCDate())}`;
@@ -579,7 +612,9 @@ function icsFor(b){
 function saveIcs(b){if(!relOK(b)){toast('先に発売日を入れて保存してください');return}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([icsFor(b)],{type:'text/calendar'}));a.download=`${b.title}-${nextVolOf(b)}.ics`;document.body.append(a);a.click();a.remove();toast('カレンダーの登録画面を開きます')}catch(e){toast('この画面ではカレンダーに登録できません')}}
 function newsClick(e){
-  const t=e.target.closest('[data-rb],[data-rd],[data-ics],[data-re],[data-p1],[data-nh]');if(!t)return false;
+  const t=e.target.closest('[data-rb],[data-rd],[data-ics],[data-re],[data-p1],[data-nh],[data-nx],[data-nstop]');if(!t)return false;
+  if(t.dataset.nx){const b=books.find(x=>x.id===t.dataset.nx);if(b)askNext(b);return true}
+  if(t.dataset.nstop){nxId=t.dataset.nstop;nxDone('stop');return true}
   if(t.dataset.rb)relBought(t.dataset.rb);else if(t.dataset.rd)relDismiss(t.dataset.rd);else if(t.dataset.ics)saveIcs(books.find(x=>x.id===t.dataset.ics));
   else if(t.dataset.re)openEd(t.dataset.re);else if(t.dataset.p1)buyNext(t.dataset.p1);
   else if(t.dataset.nh!==undefined){try{sessionStorage.setItem('news-hide-'+todayS(),'1')}catch(err){}renderNews()}
@@ -885,7 +920,7 @@ $('#form').onsubmit=e=>{
   e.preventDefault();const prev=before();
   const pur=tmp.filter(p=>+p.from>0).map(p=>({app:(p.app||'').trim(),from:+p.from,to:Math.max(+p.to||+p.from,+p.from)}));
   const d={title:$('#iTitle').value.trim(),yomi:$('#iYomi').value.trim(),author:$('#iAuthor').value.trim(),status:$('#iStatus').value,
-    latest:+$('#iLatest').value||'',nextDate:$('#iNextDate').value||'',nextVol:$('#iNextDate').value?(+$('#iNextVol').value||''):'',nextVolTo:$('#iNextDate').value&&+$('#iNextTo').value>(+$('#iNextVol').value||0)?+$('#iNextTo').value:'',read:+$('#iRead').value||0,page:+$('#iRead').value?(+$('#iPage').value||''):'',memo:$('#iMemo').value.trim(),rating:rate,cover,purchases:pur,updated:Date.now(),tier:edTier};
+    latest:+$('#iLatest').value||'',nextDate:$('#iNextDate').value||'',follow:$('#iNextDate').value?true:(editing?!!editing.follow:false),nextVol:$('#iNextDate').value?(+$('#iNextVol').value||''):'',nextVolTo:$('#iNextDate').value&&+$('#iNextTo').value>(+$('#iNextVol').value||0)?+$('#iNextTo').value:'',read:+$('#iRead').value||0,page:+$('#iRead').value?(+$('#iPage').value||''):'',memo:$('#iMemo').value.trim(),rating:rate,cover,purchases:pur,updated:Date.now(),tier:edTier};
   if(!d.title)return;
   if(showDup()){$('#iTitle').focus();return}
   if((editing?editing.tier||'':'')!==edTier)d.tierOrder=Math.max(0,...books.map(x=>x.tierOrder||0))+1;
@@ -1007,13 +1042,13 @@ $('#bLoad').onclick=()=>{
     else if(d&&Array.isArray(d.tiers)&&d.tiers.length){tlists[0].tiers=cleanT(d.tiers);tiers=tlists[0].tiers;saveTL()}
     if(d&&Array.isArray(d.books))d=d.books;if(!Array.isArray(d))throw 0;const prev=before();
     books=d.filter(b=>b&&b.title).map((b,i)=>({id:String(b.id||'m'+i+Date.now()),title:String(b.title),yomi:String(b.yomi||''),author:String(b.author||''),status:b.status==='完結'?'完結':'連載中',
-      latest:+b.latest||'',read:+b.read||0,page:+b.page||'',rating:Math.min(5,Math.max(0,+b.rating||0)),memo:String(b.memo||''),cover:okCover(b.cover)?b.cover:'',updated:+b.updated||Date.now(),tier:String(b.tier||''),tierOrder:+b.tierOrder||0,reading:+b.reading||0,nextDate:/^\d{4}-\d{2}-\d{2}$/.test(b.nextDate||'')?b.nextDate:'',nextVol:+b.nextVol||'',nextVolTo:+b.nextVolTo||'',
+      latest:+b.latest||'',read:+b.read||0,page:+b.page||'',rating:Math.min(5,Math.max(0,+b.rating||0)),memo:String(b.memo||''),cover:okCover(b.cover)?b.cover:'',updated:+b.updated||Date.now(),tier:String(b.tier||''),tierOrder:+b.tierOrder||0,reading:+b.reading||0,follow:b.follow===false?false:b.follow?true:undefined,nextDate:/^\d{4}-\d{2}-\d{2}$/.test(b.nextDate||'')?b.nextDate:'',nextVol:+b.nextVol||'',nextVolTo:+b.nextVolTo||'',
       purchases:(Array.isArray(b.purchases)?b.purchases:[]).map(p=>({app:String(p.app||''),from:+p.from||1,to:+p.to||+p.from||1}))}));
-    $('#ovB').classList.remove('on');commit(prev,`${books.length}作品を読み込みました`)}
+    migrateFollow();$('#ovB').classList.remove('on');commit(prev,`${books.length}作品を読み込みました`)}
   catch(e){toast('読み込めませんでした。内容を確認してください')}
 };
 try{if(window.self!==window.top)$('#bDl').style.display='none'}catch(e){$('#bDl').style.display='none'}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEd();$('#ovRT').classList.remove('on');byCb=null;$('#ovBuy').classList.remove('on');clearInterval(rTimer);$('#ovR').classList.remove('on');$('#ovQ').classList.remove('on');$('#ovT').classList.remove('on');$('#ovM').classList.remove('on');$('#ovB').classList.remove('on')}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEd();$('#ovNx').classList.remove('on');$('#ovRT').classList.remove('on');byCb=null;$('#ovBuy').classList.remove('on');clearInterval(rTimer);$('#ovR').classList.remove('on');$('#ovQ').classList.remove('on');$('#ovT').classList.remove('on');$('#ovM').classList.remove('on');$('#ovB').classList.remove('on')}});
 render();
 }
 </script>
