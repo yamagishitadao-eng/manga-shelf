@@ -184,6 +184,7 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .simw button{min-height:34px;padding:2px 10px;border-radius:8px;border:1.5px solid #b7791f;background:var(--card);color:#b7791f;font-weight:700;font-size:12px}
 .dup.soft{border-color:#b7791f;background:color-mix(in srgb,#f2c94c 14%,var(--card))}
 .dup.soft button{border-color:#b7791f;color:#b7791f}
+#dupOk{margin-left:4px}
 .dupbar:empty{display:none}
 .dupbar{max-width:1100px;margin:12px auto 0;padding:0 max(5vw,16px)}
 .dupbar div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border:2px solid #b7791f;border-radius:14px;padding:10px 14px;background:color-mix(in srgb,#f2c94c 12%,var(--card));font-size:14px}
@@ -233,6 +234,14 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .ub button{min-height:40px;padding:6px 12px;border-radius:8px;border:1.5px solid var(--ink);background:var(--card);font-weight:700;font-size:14px;white-space:nowrap}
 .ub button:first-child{background:var(--ink);color:var(--bg)}
 @media(max-width:600px){.urow{flex-wrap:wrap}.ub{grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;width:100%}}
+.dupcard{display:flex;gap:10px;align-items:center;margin:8px 0;padding:8px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.dupcard .cover{width:44px;height:62px;padding:3px;border-radius:5px;flex:none}.dupcard .cover span{font-size:9px}
+.dupcard div{display:grid;line-height:1.35;font-size:13px}.dupcard div b{font-size:15px}.dupcard small{color:var(--mute)}
+.dupH{display:block;font:400 17px/1.3 "Dela Gothic One",sans-serif;color:var(--red);margin-bottom:2px}
+.dup.soft .dupH{color:#b7791f}
+.dup.shake{animation:dshake .35s}@keyframes dshake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#saveBtn.ng{background:var(--soft);border-color:var(--line);color:var(--mute)}
+.mprev em.reg{background:#2f8f4e;color:#fff}
 .dup{display:none;background:color-mix(in srgb,var(--red) 12%,var(--card));border:1.5px solid var(--red);border-radius:10px;padding:8px 12px;font-size:14px}
 .dup.on{display:block}
 .dup button{margin-top:6px;min-height:40px;padding:6px 12px;border-radius:8px;border:1.5px solid var(--red);background:var(--card);color:var(--red);font-weight:700}
@@ -365,7 +374,7 @@ body.hasbar .toast{bottom:170px}
   <div class="acts">
     <button type="button" class="btn ghost" id="del">削除</button><span class="sp"></span>
     <button type="button" class="btn ghost" id="cancel">閉じる</button>
-    <button type="submit" class="btn pri">保存</button>
+    <button type="submit" class="btn pri" id="saveBtn">保存</button>
   </div>
 </form></div>
 
@@ -895,7 +904,7 @@ function openEd(id){
   cover=okCover(b.cover)?b.cover:'';drawCover();drawCands([]);seq++;
   $('#cvHint').textContent=blocked()?NOTE:'新しく追加するときは、タイトルを入れると自動で探します。';
   delArmed=false;$('#del').textContent='削除';$('#del').style.display=editing?'':'none';
-  drawRate();drawPur();showDup();$('#ov').classList.add('on');setTimeout(()=>$('#iTitle').focus(),50);
+  dupOverride=false;drawRate();drawPur();showDup();$('#ov').classList.add('on');setTimeout(()=>$('#iTitle').focus(),50);
 }
 const closeEd=()=>$('#ov').classList.remove('on');
 $('#iRate').onclick=e=>{const r=+e.target.dataset.r;if(r){rate=rate===r?0:r;drawRate()}};
@@ -950,17 +959,24 @@ $('#addPur').onclick=()=>{const m=Math.max(0,...tmp.map(p=>+p.to||+p.from||0));t
 // 重複チェック：全角半角・カタカナひらがな・大文字小文字・空白や記号の違いは同じ作品とみなす
 const norm=s=>hira(String(s||'').normalize('NFKC')).toLowerCase().replace(/[\s・\-~〜!?！？.,、。:：'"「」『』（）()\[\]【】☆★♪]/g,'');
 // 【電子限定】(ジャンプコミックスDIGITAL) などのラベルを外して比べる（数字だけのカッコは巻数なので残す）
-const baseTitle=s=>String(s||'').normalize('NFKC').replace(/[【\[［〔][^】\]］〕]*[】\]］〕]/g,' ').replace(/[（(]([^）)]*)[）)]/g,(m,c)=>/^\s*\d+\s*$/.test(c)?m:' ').replace(/\s+/g,' ').trim();
+// 「総集編」は別の作品なので、【】や（）の中にあってもその言葉だけは残して比べる
+const SPECIAL=/総集編/;
+const baseTitle=s=>String(s||'').normalize('NFKC').replace(/[【\[［〔]([^】\]］〕]*)[】\]］〕]/g,(m,c)=>SPECIAL.test(c)?' '+c.match(SPECIAL)[0]+' ':' ').replace(/[（(]([^）)]*)[）)]/g,(m,c)=>/^\s*\d+\s*$/.test(c)?m:SPECIAL.test(c)?' '+c.match(SPECIAL)[0]+' ':' ').replace(/\s+/g,' ').trim();
 const normKey=s=>norm(baseTitle(s));
 const findDup=t=>{const n=normKey(t);return n?books.find(b=>b!==editing&&normKey(b.title)===n):null};
-const findSim=(t,skip)=>{const n=normKey(t);if(n.length<3)return null;return books.find(b=>b!==skip&&b!==editing&&(()=>{const k=normKey(b.title);if(!k||k===n)return false;const[a,c]=k.length<n.length?[k,n]:[n,k];return a.length>=3&&c.startsWith(a)})())};
+const findSim=(t,skip)=>{const n=normKey(t);if(n.length<3)return null;const sp=SPECIAL.test(baseTitle(t));return books.find(b=>b!==skip&&b!==editing&&(()=>{const k=normKey(b.title);if(!k||k===n)return false;if(SPECIAL.test(baseTitle(b.title))!==sp)return false;const[a,c]=k.length<n.length?[k,n]:[n,k];return a.length>=3&&c.includes(a)})())};
 function showDup(){const t=$('#iTitle').value,d=findDup(t);
-  const sm=d?null:findSim(t);
-  $('#dup').classList.toggle('on',!!(d||sm));$('#dup').classList.toggle('soft',!d&&!!sm);$('#iTitle').classList.toggle('ng',!!d);
-  $('#dup').innerHTML=d?`「${esc(d.title)}」はもう登録されています。<br><button type="button" id="dupOpen" data-id="${esc(d.id)}">登録済みの「${esc(d.title)}」を開く</button>`
-    :sm?`似た作品「${esc(sm.title)}」が登録されています。同じ作品ならそちらに巻を書き足してください（別の作品ならこのまま保存できます）。<br><button type="button" id="dupOpen" data-id="${esc(sm.id)}">「${esc(sm.title)}」を開く</button>`:'';
-  return d}
-$('#dup').onclick=e=>{if(e.target.id==='dupOpen'&&e.target.dataset.id)openEd(e.target.dataset.id)};
+  const sm=d?null:findSim(t),blockSim=!!sm&&!dupOverride;
+  $('#dup').classList.toggle('on',!!(d||sm));$('#dup').classList.toggle('soft',!d&&!!sm&&dupOverride);$('#iTitle').classList.toggle('ng',!!d||blockSim);
+  const dc=x=>{const i=info(x),ap=[...new Set(runs(x).map(r=>r.app).filter(Boolean))];return `<div class="dupcard">${coverHTML(x)}<div><b>${esc(x.title)}</b><small>${i.s.size?`${esc(ranges(i.s))}巻を持っている`:'まだ1冊も持っていない'}${ap.length?'・'+esc(ap.join('、')):''}</small><small>${esc(x.status||'')}${x.latest?`・既刊${+x.latest}巻`:''}${x.author?'・'+esc(x.author):''}</small></div></div>`};
+  $('#dup').innerHTML=d?`<span class="dupH">この作品はもう登録されています</span>${dc(d)}新しく作らずに、登録済みの作品を開いて巻を書き足してください。<br><button type="button" id="dupOpen" data-id="${esc(d.id)}">登録済みの「${esc(d.title)}」を開く</button>`
+    :sm&&!dupOverride?`<span class="dupH">名前が似ている作品が登録されています</span>${dc(sm)}同じ作品なら、新しく作らずにそちらを開いて巻を書き足してください。<br><button type="button" id="dupOpen" data-id="${esc(sm.id)}">「${esc(sm.title)}」を開く</button> <button type="button" id="dupOk">続編など別の作品として登録する</button>`
+    :sm?`別の作品として登録します（似た作品「${esc(sm.title)}」とは別になります）。`:'';
+  const ng=!!d||blockSim;$('#saveBtn').classList.toggle('ng',ng);$('#saveBtn').textContent=ng?'登録済みのため保存できません':'保存';
+  return d||(blockSim?sm:null)}
+let dupOverride=false;
+$('#dup').onclick=e=>{if(e.target.id==='dupOpen'&&e.target.dataset.id)openEd(e.target.dataset.id);else if(e.target.id==='dupOk'){dupOverride=true;showDup()}};
+$('#iTitle').addEventListener('input',()=>{dupOverride=false},true);
 $('#iTitle').addEventListener('input',showDup);
 $('#iTitle').oninput=e=>{const t=e.target.value;if(/^[ぁ-ヿー\s・ー]+$/.test(t)&&!editing)$('#iYomi').value=hira(t);if(!cover)drawCover()};
 $('#cancel').onclick=closeEd;
@@ -974,7 +990,7 @@ $('#form').onsubmit=e=>{
   const d={title:$('#iTitle').value.trim(),yomi:$('#iYomi').value.trim(),author:$('#iAuthor').value.trim(),status:$('#iStatus').value,
     latest:+$('#iLatest').value||'',nextDate:$('#iNextDate').value||'',follow:$('#iNextDate').value?true:(editing?!!editing.follow:false),nextVol:$('#iNextDate').value?(+$('#iNextVol').value||''):'',nextVolTo:$('#iNextDate').value&&+$('#iNextTo').value>(+$('#iNextVol').value||0)?+$('#iNextTo').value:'',read:+$('#iRead').value||0,page:+$('#iRead').value?(+$('#iPage').value||''):'',memo:$('#iMemo').value.trim(),rating:rate,cover,purchases:pur,updated:Date.now(),tier:edTier,ext:cleanExt(tmpX),magAll:$('#iMagAll').checked};
   if(!d.title)return;
-  if(showDup()){$('#iTitle').focus();return}
+  if(showDup()){const el=$('#dup');el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');toast('この作品はもう登録されています（上のお知らせを見てください）');return}
   if((editing?editing.tier||'':'')!==edTier)d.tierOrder=Math.max(0,...books.map(x=>x.tierOrder||0))+1;
   if(editing)Object.assign(editing,d);else books.push({id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),...d});
   closeEd();commit(prev,editing?'保存しました':`「${d.title}」を追加しました`);
@@ -1029,7 +1045,7 @@ let simMerge={};
 function mPreview(){
   const list=parseLines($('#mTxt').value),nw=list.filter(e=>!e.ex).length,def=$('#mRead .on').dataset.rd;
   $('#mGo').disabled=!list.length;
-  $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'':'nw'}">${e.ex?'追加':'新規'}</em><b>${esc(e.title)}</b>${e.ex&&normKey(e.ex.title)!==e.key?`<small>→「${esc(e.ex.title)}」に追加</small>`:''}${e.sim?`<span class="simw">似た作品「${esc(e.sim.title)}」があります <button type="button" data-sm="${esc(e.key)}" data-sb="${esc(e.sim.id)}">同じ作品なのでこちらに追加</button></span>`:''}<small>${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
+  $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'reg':'nw'}">${e.ex?'登録済み → 巻を追加':'新規'}</em><b>${esc(e.title)}</b>${e.ex&&normKey(e.ex.title)!==e.key?`<small>→「${esc(e.ex.title)}」に追加</small>`:''}${e.sim?`<span class="simw">似た作品「${esc(e.sim.title)}」があります <button type="button" data-sm="${esc(e.key)}" data-sb="${esc(e.sim.id)}">同じ作品なのでこちらに追加</button></span>`:''}<small>${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
 }
 $('#bulk').onclick=()=>{simMerge={};const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mWQ').value='';drawWRes();mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
 $('#mTxt').addEventListener('input',mPreview);
